@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, photo gallery with mosaic</title>
+<!-- Design mockup only (not used by the app). The first planning step as it is in the app
+     (question, field, a row of 3:4 photos with city and country), with the mosaic worked in:
+     1 · Athena as a plate in the row  2 · the photos themselves laid as mosaic  3 · both. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--line:#e8e8e8;--dim:#f2f0ec;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  header{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .logo{font:400 22px "Newsreader",serif}
+  nav.top{display:flex;gap:28px;font-size:13px;color:var(--muted)}nav.top b{font-weight:400;color:var(--ink)}
+  main{max-width:1344px;margin:0 auto;padding:40px 48px 120px;text-align:center}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  h1{font:400 46px/1.04 "Newsreader",serif;letter-spacing:-.01em;text-transform:uppercase;margin-top:12px}
+  input{display:block;width:100%;max-width:440px;margin:24px auto 0;border:0;border-bottom:1px solid rgba(17,17,17,.2);font:400 26px "Newsreader",serif;text-align:center;padding:6px 0;outline:0;background:transparent}
+  input:focus{border-color:var(--ink)}input:focus::placeholder{color:transparent}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+
+  /* the gallery, as in the app: six columns, 3:4 photos, the others dim while you point at one */
+  .gal{margin-top:36px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px;text-align:left}
+  .card{transition:opacity .5s var(--ease)}
+  .gal:hover .card{opacity:.4}.gal .card:hover{opacity:1}
+  .ph{display:block;position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--dim)}
+  .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s var(--ease)}
+  .card:hover .ph img{transform:scale(1.04)}
+  .ph canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .45s var(--ease)}
+  .card:hover .ph canvas{opacity:1}
+  .city{display:block;margin-top:12px;font:400 18px "Newsreader",serif;text-transform:uppercase;letter-spacing:.02em}
+  .ctry{display:block;margin-top:2px}
+
+  /* the plate: Athena in her gold arch, a card like the others */
+  .plate .frame{display:block;position:relative;aspect-ratio:3/4;background:#fff;overflow:hidden}
+  .plate iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:transparent}
+  .gal:hover .plate{opacity:1}
+
+  /* review switch, not part of the design */
+  .rev{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;background:#111;color:#bbb;display:flex;padding:4px;font-size:13px;white-space:nowrap}
+  .rev button{color:inherit;padding:8px 14px}.rev button.on{background:#fff;color:#111}
+</style>
+</head>
+<body>
+<header><span class="logo">GAIA</span><nav class="top"><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+<main>
+  <p class="eyebrow">Step 1 of 4</p>
+  <h1>Where will<br>you wander?</h1>
+  <input placeholder="Name a city, or choose one below…" aria-label="Destination">
+  <div class="gal" id="gal"></div>
+</main>
+<nav class="rev" aria-label="Compare">
+  <button data-v="1">1 雅典娜图版入列</button><button data-v="2">2 照片马赛克</button><button data-v="3">3 两者结合</button>
+</nav>
+
+<script>
+(() => {
+const PLACES = [["Kyoto","Japan","photo-1505069446780-4ef442b5207f"],["Lisbon","Portugal","photo-1536663815808-535e2280d2c2"],["Dolomites","Italy","photo-1619371208402-615001f13a45"],["Barcelona","Spain","photo-1738036391388-2d9b1fd54c9c"],["Paris","France","photo-1772119044027-04e80adeda6b"],["Marrakech","Morocco","photo-1653323792487-6ecc6217040b"]];
+const src = (id, w, h) => `https://images.unsplash.com/${id}?w=${w}&h=${h}&q=80&fit=crop`;
+const gal = document.getElementById('gal');
+const input = document.querySelector('input');
+let plateFrame = null;
+
+// ── photo mosaics: each photo rests as pale stone tesserae; pointing at it sets the colour
+// from the pointer outward, with a glint of gold as each stone is laid, then the photo shows ──
+const GOLD = [[190, 136, 29], [212, 159, 39], [229, 181, 54], [240, 199, 78]];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mosaics = [];
+function photoMosaic(ph, img) {
+  const cv = document.createElement('canvas'); ph.appendChild(cv);
+  const m = { cv, ctx: cv.getContext('2d'), tiles: [], on: false, r: 0, px: 0, py: 0, shown: false, ready: false };
+  const lay = () => {
+    const w = ph.clientWidth, h = ph.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    if (!w || !img.naturalWidth) return;
+    cv.width = w * dpr; cv.height = h * dpr; m.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); m.w = w; m.h = h;
+    const P = 6.2, cols = Math.ceil(w / P), rows = Math.ceil(h / P);
+    const oc = document.createElement('canvas'); oc.width = cols; oc.height = rows;
+    const o = oc.getContext('2d', { willReadFrequently: true });
+    // object-fit: cover
+    const s = Math.max(cols / img.naturalWidth, rows / img.naturalHeight), dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+    o.imageSmoothingQuality = 'high'; o.drawImage(img, (cols - dw) / 2, (rows - dh) / 2, dw, dh);
+    const px = o.getImageData(0, 0, cols, rows).data;
+    m.tiles = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const i = (r * cols + c) * 4, col = [px[i], px[i + 1], px[i + 2]];
+      const l = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2], stone = l * 0.42 + 146;
+      m.tiles.push({ x: c * P + P / 2 + (Math.random() - .5) * 0.8, y: r * P + P / 2 + (Math.random() - .5) * 0.8, a: (Math.random() - .5) * 0.16, s: P - 1.1 - Math.random() * 0.5,
+        col, stone: [stone + 7, stone + 3, stone - 4], th: Math.random() * 40, f: 0, g: GOLD[(Math.random() * 4) | 0] });
+    }
+    m.ready = true; draw(m);
+  };
+  if (img.complete && img.naturalWidth) lay(); else img.addEventListener('load', lay);
+  addEventListener('resize', lay);
+  const card = ph.closest('.card');
+  card.addEventListener('pointerenter', e => { const b = ph.getBoundingClientRect(); m.px = e.clientX - b.left; m.py = e.clientY - b.top; m.on = true; m.r = 0; tick(); });
+  card.addEventListener('pointermove', e => { if (m.r < 30) { const b = ph.getBoundingClientRect(); m.px = e.clientX - b.left; m.py = e.clientY - b.top; } });
+  card.addEventListener('pointerleave', () => { m.on = false; m.r = 0; m.tiles.forEach(t => (t.f = 0)); draw(m); });
+  mosaics.push(m);
+  return m;
+}
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function draw(m) {
+  const c = m.ctx; c.clearRect(0, 0, m.w, m.h); c.fillStyle = '#fff'; c.fillRect(0, 0, m.w, m.h);
+  for (const t of m.tiles) {
+    let col = t.col;
+    const glint = t.f > 0 && t.f < 1 ? Math.sin(t.f * Math.PI) : 0;        // gold as the stone goes down
+    if (glint > 0.02) col = mix(col, t.g, glint * 0.85);
+    c.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
+    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.fillRect(-t.s / 2, -t.s / 2, t.s, t.s); c.restore();
+  }
+}
+let running = false, last = 0;
+function tick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(step); } }
+function step(now) {
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  let busy = false;
+  for (const m of mosaics) {
+    if (!m.ready) continue;
+    let moving = false, all = true;
+    if (m.on) m.r += dt * (reduce ? 4000 : 520);
+    for (const t of m.tiles) {
+      const want = m.on && Math.hypot(t.x - m.px, t.y - m.py) + t.th < m.r ? 1 : 0;
+      if (t.f !== want) { t.f = want ? Math.min(1, t.f + dt * 2.2) : t.f; moving = true; }
+      if (t.f < 1) all = false;
+    }
+    if (moving) { draw(m); busy = true; }
+    // every stone laid: the photograph itself comes through
+    if (m.on && !all) busy = true;
+  }
+  if (busy) requestAnimationFrame(step); else running = false;
+}
+
+function render(v) {
+  mosaics.length = 0;
+  const photos = v === '2' ? PLACES : PLACES.slice(0, 5);
+  const plate = v !== '2' ? `<div class="card plate"><span class="frame"><iframe title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&k=0.5&fs=0.94#gild-fill-athena"></iframe></span><span class="city">Athens</span><span class="ctry eyebrow">Greece</span></div>` : '';
+  gal.innerHTML = plate + photos.map(([c, k, id]) =>
+    `<button class="card" data-city="${c}, ${k}"><span class="ph"><img crossorigin="anonymous" src="${src(id, 480, 640)}" alt=""></span><span class="city">${c}</span><span class="ctry eyebrow">${k}</span></button>`).join('');
+  plateFrame = gal.querySelector('iframe');
+  if (v !== '1') gal.querySelectorAll('.ph').forEach(ph => photoMosaic(ph, ph.querySelector('img')));
+  document.querySelectorAll('.rev button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  history.replaceState(null, '', '#' + v);
+}
+gal.addEventListener('click', e => { const c = e.target.closest('[data-city]'); if (c) input.value = c.dataset.city; });
+// the pointer is passed into Athena's plate, so she gilds as you pass anywhere near
+addEventListener('pointermove', e => {
+  if (!plateFrame) return;
+  const b = plateFrame.getBoundingClientRect();
+  plateFrame.contentWindow.postMessage({ type: 'ptr', x: e.clientX - b.left, y: e.clientY - b.top, active: true }, '*');
+}, { passive: true });
+document.querySelectorAll('.rev button').forEach(b => b.addEventListener('click', () => render(b.dataset.v)));
+render(['1', '2', '3'].includes(location.hash.slice(1)) ? location.hash.slice(1) : '1');
+})();
+</script>
+</body>
+</html>

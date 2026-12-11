@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route, the list holds still while the stops scroll</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--faint:#bdbdbd;--line:#e8e8e8;--sand:#f3eee4;--terra:#a65a3a;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.6 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  input{cursor:text;outline:none}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .u{position:relative;color:var(--muted);transition:color .4s var(--ease)}
+  .u:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
+  .u:hover{color:var(--ink)}.u:hover:after{transform:scaleX(1);transform-origin:left}
+
+  header.site{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  header.site .logo{font:400 22px "Newsreader",serif}
+  header.site nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}header.site nav b{font-weight:400;color:var(--ink)}
+
+  /* the list holds still on the left; the stops scroll past on the right */
+  .split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:72px;padding:0 48px}
+
+  /* ── the list ── */
+  .index{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column}
+  .list{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;padding:22px 0 30vh;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px,#000 calc(100% - 80px),transparent);mask-image:linear-gradient(to bottom,transparent 0,#000 22px,#000 calc(100% - 80px),transparent)}
+  .index .top{display:flex;justify-content:space-between;font-size:13px}
+  .index h1{font:400 36px/1.06 "Newsreader",serif;letter-spacing:-.012em;margin-top:10px}
+  .index .meta{margin-top:10px;font-size:13px;color:var(--muted)}
+  .day{margin-top:40px}
+  .dayhead{display:flex;justify-content:space-between;align-items:baseline;width:100%;padding-bottom:10px;border-bottom:1px solid var(--ink)}
+  .dayhead .dn{font:400 22px/1.15 "Newsreader",serif;color:var(--muted);transition:color .5s var(--ease)}
+  .dayhead.on .dn,.dayhead:hover .dn{color:var(--ink)}
+  .row{position:relative;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);background:#fff;transition:opacity .4s,transform .45s var(--ease)}
+  .row .ph{aspect-ratio:4/3;overflow:hidden;background:#f2f0ec}
+  .row .ph img{width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1) sepia(.18) contrast(.92) brightness(1.06);opacity:.75;transition:filter .8s var(--ease),opacity .8s var(--ease)}
+  .row .ph .none{display:flex;align-items:center;justify-content:center;height:100%;font:400 11px/1.2 "Newsreader",serif;text-align:center;padding:4px;color:var(--muted);background:var(--sand)}
+  .row .open{min-width:0;display:block}
+  .row .t{display:block;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums;transition:color .5s var(--ease)}
+  .row .n{display:block;margin-top:1px;font:400 19px/1.25 "Newsreader",serif;color:var(--muted);transition:color .5s var(--ease)}
+  .row:hover .n{color:var(--ink)}.row:hover .ph img{opacity:1}
+  .row.on .n,.row.on .t{color:var(--ink)}
+  .row.on .ph img{filter:none;opacity:1}
+  .row .prog{position:absolute;left:0;bottom:-1px;height:1px;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
+  .row .acts{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;opacity:0;transition:opacity .35s}
+  .row:hover .acts,.row:focus-within .acts{opacity:1}
+  .row[draggable=true]{cursor:grab}
+  .row.dragging{opacity:.3}.row.gone{opacity:0;transform:translateX(-18px)}
+  .drop-before{box-shadow:inset 0 1px 0 var(--ink)}.drop-after{box-shadow:inset 0 -1px 0 var(--ink)}
+  .add{display:block;margin:12px 0 0 92px;font:400 16px "Newsreader",serif;color:var(--faint);transition:color .4s}.add:hover{color:var(--ink)}
+  .empty{padding:14px 0 14px 92px;font-size:13px;color:var(--faint);border-bottom:1px solid var(--line)}
+  .form{display:grid;grid-template-columns:76px minmax(0,1fr);gap:16px;align-items:baseline;padding:12px 0 14px;border-bottom:1px solid var(--ink)}
+  .form input{padding:2px 0;border-bottom:1px solid var(--line)}.form input:focus{border-color:var(--ink)}
+  .form .tm{font-size:13px;width:60px}.form .nm{font:400 19px "Newsreader",serif;width:100%}
+  .form .btns{grid-column:2;display:flex;gap:16px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:12px}
+  .ink{background:var(--ink);color:#fff;padding:7px 16px;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+
+  /* ── the stops, in the page's own scroll ── */
+  .flow{padding:22px 0 30vh;min-width:0}
+  .chapter{padding:14vh 0 12vh}
+  .chapter:first-child{padding-top:0}
+  .chapter .r{font:400 120px/.8 "Newsreader",serif;letter-spacing:-.02em}
+  .chapter .dn{font:400 40px/1.1 "Newsreader",serif;margin-top:22px}
+  .chapter .dd{margin-top:10px}
+  .stop{padding-bottom:16vh;scroll-margin-top:22px}
+  .frames{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px;height:min(60vh,600px)}
+  .photo{position:relative;overflow:hidden;background:#f2f0ec}
+  .photo img{position:absolute;left:0;top:-8%;width:100%;height:116%;object-fit:cover;will-change:transform}
+  .photo .none{display:flex;align-items:center;justify-content:center;height:100%;font:400 30px "Newsreader",serif;color:var(--muted);background:var(--sand)}
+  .map{background:#f4f4f2}
+  .stop h2{font:400 54px/1.02 "Newsreader",serif;letter-spacing:-.015em;margin-top:12px;max-width:16ch}
+  .body{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:56px;margin-top:30px}
+  .lead{margin-top:16px;font:400 21px/1.5 "Newsreader",serif;color:var(--soft);max-width:38ch}
+  .note{margin-top:14px;font:italic 400 18px/1.5 "Newsreader",serif;color:var(--muted)}
+  .facts{padding-top:30px}
+  .facts div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .facts div:first-child{border-top:1px solid var(--ink)}
+  .facts span:first-child{color:var(--muted)}
+  .walk{margin-top:-8vh;padding-bottom:8vh;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:14px}
+  .walk:before{content:"";width:48px;height:1px;background:var(--faint)}
+
+  /* entering the view: the photo is uncovered upward, the map fades up, the words rise in order */
+  .rv .photo{clip-path:inset(100% 0 0 0);transition:clip-path 1.2s var(--ease)}
+  .rv .map{opacity:0;transform:translateY(24px);transition:opacity 1s .15s var(--ease),transform 1.2s .15s var(--ease)}
+  .rv [data-r]{opacity:0;transform:translateY(18px);transition:opacity .9s var(--ease),transform 1s var(--ease);transition-delay:calc(.25s + var(--r) * .08s)}
+  .rv.in .photo{clip-path:inset(0 0 0 0)}
+  .rv.in .map,.rv.in [data-r]{opacity:1;transform:none}
+
+  .leaflet-tile-pane{filter:grayscale(1) contrast(.55) brightness(1.3)}.leaflet-container{font-family:inherit;background:#f4f4f2}.leaflet-control-attribution{font-size:10px}
+  .pin{width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--ink);display:flex;align-items:center;justify-content:center;font:400 12px "Newsreader",serif}
+  .pin.hot{background:var(--ink);color:#fff;transform:scale(1.2)}
+
+  /* Ask Gaia sits at the foot of the list, always within reach */
+  .ask{flex:0 0 auto;border-top:1px solid var(--ink);padding:14px 0 24px;background:#fff}
+  .ask .hd{display:flex;justify-content:space-between;align-items:baseline}
+  .ask h3{font:400 20px "Newsreader",serif}
+  .ask .ideas{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--ease)}
+  .ask .ideas > div{overflow:hidden;display:flex;flex-wrap:wrap;gap:6px}
+  .ask:focus-within .ideas{grid-template-rows:1fr}
+  .ask:focus-within .ideas > div{padding-top:10px}
+  .ask .idea{font-size:12px;color:var(--muted);padding:4px 10px;box-shadow:inset 0 0 0 1px var(--line);transition:color .3s,box-shadow .3s}
+  .ask .idea:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+  .ask .box{margin-top:10px;display:flex;align-items:flex-end;gap:12px;background:#faf8f4;box-shadow:inset 0 0 0 1px #e6e1d7;padding:10px 12px;transition:box-shadow .3s}
+  .ask .box:focus-within{box-shadow:inset 0 0 0 1px var(--ink)}
+  .ask textarea{flex:1;border:0;outline:0;resize:none;background:transparent;font:400 14px/1.5 "Inter Tight",sans-serif;color:var(--ink);height:42px}
+  .ask textarea::placeholder{color:#8a8a8a}
+  .ask .ink:disabled{opacity:.3;cursor:default}
+  .ask .status{margin-top:8px;font-size:12px;color:var(--muted);min-height:18px;transition:opacity .4s}
+  .toast{position:fixed;left:48px;bottom:28px;background:var(--ink);color:#fff;padding:11px 18px;font-size:13px;display:flex;gap:22px;opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .35s,transform .5s var(--ease);z-index:3000}
+  .toast.show{opacity:1;transform:none;pointer-events:auto}
+  .toast button{color:#fff;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<header class="site"><span class="logo">GAIA</span><nav><span>Plan</span><b>Itineraries</b><span>Saved</span></nav></header>
+<main class="split">
+  <aside class="index" aria-label="This trip">
+    <div class="list" id="index"></div>
+    <section class="ask" aria-labelledby="ask-title">
+      <div class="hd"><h3 id="ask-title">Ask Gaia</h3><span class="eyebrow">Reshape this trip</span></div>
+      <div class="ideas"><div>
+        <button class="idea" data-idea="Make the pace slower">Slower pace</button>
+        <button class="idea" data-idea="Add a long lunch to Day II">A long lunch</button>
+        <button class="idea" data-idea="Add more local food stops">More local tables</button>
+        <button class="idea" data-idea="Find quieter alternatives">Somewhere quieter</button>
+      </div></div>
+      <form class="box" id="askForm">
+        <label for="askInput" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Your request</label>
+        <textarea id="askInput" rows="2" placeholder="Make Day II’s afternoon slower…"></textarea>
+        <button class="ink" id="askBtn" disabled>Ask</button>
+      </form>
+      <p class="status" id="askStatus"></p>
+    </section>
+  </aside>
+  <div class="flow" id="flow"></div>
+</main>
+<div class="toast" id="toast"><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const U = (id, w) => `https://images.unsplash.com/photo-${id}?w=${w}&q=82&fit=crop`;
+const days = [
+  { r:'I', d:'Thursday, December 10', name:'The old town', stops:[
+    { t:'09:30', e:'12:00', n:'São Jorge Castle', p:'1585334954347-e50fe83cc6ce', ll:[38.7139,-9.1335], x:'Moorish walls above the old town, with the widest view of the river.', rate:'4.7', price:'€15' },
+    { t:'13:30', e:'16:00', n:'Alfama District Walk', p:'1501927023255-9063be98970c', ll:[38.7119,-9.1300], x:'Narrow lanes, tiled fronts and small squares in the city’s oldest quarter.', rate:'4.8', price:'Free', note:'Ask about fado on Thursday night.' },
+    { t:'16:30', e:'18:00', n:'Praça do Comércio', p:'1653580978823-2f087049fa04', ll:[38.7077,-9.1366], x:'The great square on the Tagus. Stay for the last of the light.', rate:'4.6', price:'Free' } ]},
+  { r:'II', d:'Friday, December 11', name:'Belém, by the river', stops:[
+    { t:'09:00', e:'11:30', n:'Jerónimos Monastery', p:'1592814072894-3be483c61c1c', ll:[38.6979,-9.2068], x:'Carved limestone cloisters from the age of the great voyages.', rate:'4.6', price:'€12' },
+    { t:'12:00', e:'13:30', n:'Belém Tower', p:'1702560030824-02cf6c4761ef', ll:[38.6916,-9.2160], x:'The 16th-century watchtower that once saw every ship leave.', rate:'4.5', price:'€8' },
+    { t:'15:00', e:'16:30', n:'Pastéis de Belém', p:'1670579237809-e48a2397e5c7', ll:[38.6975,-9.2033], x:'Warm custard tarts, made to the same recipe since 1837.', rate:'4.6', price:'€5' } ]},
+  { r:'III', d:'Saturday, December 12', name:'One quiet museum', stops:[
+    { t:'09:30', e:'12:00', n:'Calouste Gulbenkian Museum', p:'', ll:[38.7372,-9.1546], x:'One man’s collection, from Egypt to Lalique, set in a quiet garden.', rate:'4.7', price:'€10' } ]},
+];
+const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0]-a[0])*r, dLo = (b[1]-a[1])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const leg = (a, b) => { if (!a.ll || !b.ll) return ''; const d = km(a.ll, b.ll) * 1.3, walk = Math.round(d / 4.5 * 60);
+  return walk <= 25 ? `${Math.max(walk, 3)} min walk` : `${Math.round(d / 18 * 60) + 6} min by tram`; };
+const pair = v => v.split('-').map(Number);
+let editing = null, drag = null, target = null, undoFn = null, toastTimer, active = null, maps = [];
+
+/* ── the list ── */
+const renderIndex = () => {
+  const count = days.reduce((n, d) => n + d.stops.length, 0);
+  $('#index').innerHTML = `
+    <div class="top"><button class="u">All routes</button><button class="u">Save</button></div>
+    <p class="eyebrow" style="margin-top:30px">Lisbon, December 10 to 12</p>
+    <h1>Tiles, River and Light</h1>
+    <p class="meta">${days.length} days, ${count} stops</p>
+    ${days.map((d, di) => `
+      <section class="day">
+        <button class="dayhead" data-goday="${di}"><span class="dn">${d.r}, ${d.name}</span><span class="eyebrow">${d.d.split(', ')[1]}</span></button>
+        <div class="rows" data-di="${di}">
+          ${d.stops.length ? '' : '<div class="empty">Drop a stop here</div>'}
+          ${d.stops.map((s, si) => editing === `${di}-${si}` ? form(s, `${di}-${si}`) : `
+            <div class="row" draggable="true" data-di="${di}" data-si="${si}" data-k="${di}-${si}">
+              <button class="ph" data-go="${di}-${si}" tabindex="-1" aria-hidden="true">${s.p ? `<img src="${U(s.p, 240)}" alt="">` : `<span class="none">${s.n}</span>`}</button>
+              <button class="open" data-go="${di}-${si}"><span class="t">${s.t}</span><span class="n">${s.n}</span></button>
+              <span class="acts"><button class="u" data-edit="${di}-${si}">Edit</button><button class="u" data-remove="${di}-${si}">Remove</button></span>
+              <span class="prog"></span>
+            </div>`).join('')}
+        </div>
+        ${editing === `add-${di}` ? form({ t:'', n:'' }, `add-${di}`) : `<button class="add" data-add="${di}">Add a stop</button>`}
+      </section>`).join('')}`;
+  $('.form .nm')?.focus();
+  const k = active; active = null; if (k) mark(k, 0, true);
+};
+const form = (s, key) => `
+  <form class="form" data-form="${key}">
+    <input class="tm" name="t" value="${s.t}" placeholder="10:00" aria-label="Start time">
+    <input class="nm" name="n" value="${s.n}" placeholder="A place, a café, a view" aria-label="Place">
+    <span class="btns"><button type="button" class="u" data-cancel>Cancel</button><button class="ink">Save</button></span>
+  </form>`;
+
+/* ── the stops ── */
+const renderFlow = () => {
+  maps.forEach(m => m.map?.remove()); maps = [];
+  $('#flow').innerHTML = days.map((d, di) => `
+    <header class="chapter rv" id="day-${di}">
+      <div class="r" data-r style="--r:0">${d.r}</div>
+      <h2 class="dn" data-r style="--r:1">${d.name}</h2>
+      <p class="eyebrow dd" data-r style="--r:2">${d.d}, ${d.stops.length} ${d.stops.length === 1 ? 'stop' : 'stops'}</p>
+    </header>
+    ${d.stops.map((s, si) => { const prev = d.stops[si - 1], next = d.stops[si + 1]; return `
+      <article class="stop rv" id="stop-${di}-${si}" data-k="${di}-${si}">
+        <div class="frames">
+          <div class="photo">${s.p ? `<img src="${U(s.p, 1600)}" alt="${s.n}" loading="lazy">` : `<div class="none">${s.n}</div>`}</div>
+          <div class="map" data-map="${di}-${si}"></div>
+        </div>
+        <div class="body">
+          <div>
+            <p class="eyebrow" data-r style="--r:0;margin-top:30px">${s.t} to ${s.e || 'open'}</p>
+            <h2 data-r style="--r:1">${s.n}</h2>
+            <p class="lead" data-r style="--r:2">${s.x}</p>
+            ${s.note ? `<p class="note" data-r style="--r:3">${s.note}</p>` : ''}
+          </div>
+          <div class="facts" data-r style="--r:3">
+            ${s.rate ? `<div><span>Rating</span><span>${s.rate}</span></div>` : ''}
+            ${s.price ? `<div><span>Entry</span><span>${s.price}</span></div>` : ''}
+            ${prev ? `<div><span>From ${prev.n}</span><span>${leg(prev, s)}</span></div>` : ''}
+            ${next ? `<div><span>Then ${next.n}</span><span>${leg(s, next)}</span></div>` : ''}
+          </div>
+        </div>
+      </article>
+      ${next && leg(s, next) ? `<p class="walk">${leg(s, next)} to ${next.n}</p>` : ''}`; }).join('')}`).join('');
+  observe();
+};
+
+/* each map is made only when its stop comes near, and shows the day with this stop lit */
+const makeMap = el => {
+  const [di, si] = pair(el.dataset.map), d = days[di], s = d.stops[si];
+  const pts = d.stops.filter(x => x.ll).map(x => x.ll); if (!s.ll) { el.innerHTML = ''; return; }
+  const map = L.map(el, { scrollWheelZoom:false, zoomControl:false, dragging:true, attributionControl:true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
+  if (pts.length > 1) L.polyline(pts, { color:'#a65a3a', weight:2, opacity:.85 }).addTo(map);
+  d.stops.forEach((x, i) => x.ll && L.marker(x.ll, { icon: L.divIcon({ className:'', iconSize:[24,24], iconAnchor:[12,12], html:`<div class="pin ${i === si ? 'hot' : ''}">${i + 1}</div>` }) }).addTo(map));
+  map.setView(s.ll, 15);
+  maps.push({ map });
+};
+let io, mio;
+const observe = () => {
+  io?.disconnect(); mio?.disconnect();
+  io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
+  $$('.rv').forEach(el => io.observe(el));
+  mio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { makeMap(e.target); mio.unobserve(e.target); } }), { rootMargin: '400px 0px' });
+  $$('[data-map]').forEach(el => mio.observe(el));
+};
+
+/* ── keeping the list in step with the page ── */
+const mark = (k, frac, instant) => {
+  $$('.row').forEach(r => { const p = r.querySelector('.prog'); if (p) p.style.transform = `scaleX(${r.dataset.k === k ? frac : 0})`; });
+  if (k === active) return;
+  active = k;
+  $$('.row').forEach(r => r.classList.toggle('on', r.dataset.k === k));
+  const di = k ? pair(k)[0] : -1;
+  $$('.dayhead').forEach(h => h.classList.toggle('on', +h.dataset.goday === di));
+  const row = $(`.row[data-k="${k}"]`), idx = $('#index');
+  if (row) { const rb = row.getBoundingClientRect(), ib = idx.getBoundingClientRect();
+    if (rb.top < ib.top + 140 || rb.bottom > ib.bottom - 160) idx.scrollTo({ top: idx.scrollTop + rb.top - ib.top - ib.height * 0.4, behavior: instant ? 'auto' : 'smooth' }); }
+};
+let ticking = false;
+const onScroll = () => {
+  if (ticking) return; ticking = true;
+  requestAnimationFrame(() => {
+    ticking = false;
+    const line = innerHeight * 0.42, stops = $$('.stop');
+    let cur = null, frac = 0;
+    for (const s of stops) { const b = s.getBoundingClientRect(); if (b.top <= line) { cur = s; frac = Math.min(1, Math.max(0, (line - b.top) / b.height)); } }
+    if (!cur && stops[0]) { cur = stops[0]; frac = 0; }
+    if (cur) mark(cur.dataset.k, frac);
+    // a slow drift inside each photo, so the page has depth as it moves
+    $$('.stop .photo img').forEach(img => { const b = img.parentElement.getBoundingClientRect();
+      if (b.bottom < 0 || b.top > innerHeight) return;
+      const p = (b.top + b.height / 2 - innerHeight / 2) / innerHeight; img.style.transform = `translateY(${p * -6}%)`; });
+  });
+};
+addEventListener('scroll', onScroll, { passive: true });
+addEventListener('resize', onScroll);
+const scrollToEl = el => el && scrollTo({ top: el.getBoundingClientRect().top + scrollY - 22, behavior: 'smooth' });
+
+/* ── editing in the list ── */
+const rebuild = () => { renderIndex(); renderFlow(); onScroll(); };
+const toast = (text, fn) => {
+  $('#toastText').textContent = text; undoFn = fn;
+  $('#toast').classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 5000);
+};
+$('#undo').onclick = () => { undoFn?.(); undoFn = null; $('#toast').classList.remove('show'); rebuild(); };
+document.addEventListener('click', e => {
+  const t = e.target;
+  const g = t.closest('[data-go]'); if (g) { scrollToEl($(`#stop-${g.dataset.go}`)); return; }
+  const gd = t.closest('[data-goday]'); if (gd) { scrollToEl($(`#day-${gd.dataset.goday}`)); return; }
+  const ed = t.closest('[data-edit]'); if (ed) { editing = ed.dataset.edit; renderIndex(); return; }
+  const ad = t.closest('[data-add]'); if (ad) { editing = `add-${ad.dataset.add}`; renderIndex(); return; }
+  if (t.closest('[data-cancel]')) { editing = null; renderIndex(); return; }
+  const rm = t.closest('[data-remove]'); if (rm) {
+    const [di, si] = pair(rm.dataset.remove), s = days[di].stops[si];
+    rm.closest('.row').classList.add('gone');
+    setTimeout(() => { days[di].stops.splice(si, 1); rebuild(); toast(`Removed ${s.n}`, () => days[di].stops.splice(si, 0, s)); }, 380);
+  }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target, key = f.dataset.form; if (!key) return;
+  const t = f.t.value.trim(), n = f.n.value.trim(); if (!n) return;
+  if (key.startsWith('add-')) days[+key.slice(4)].stops.push({ t: t || '10:00', e: '', n, p: '', ll: null, x: 'Gaia is finding a photograph and a few lines about this place.' });
+  else { const [di, si] = pair(key), s = days[di].stops[si]; s.t = t || s.t; s.n = n; }
+  days.forEach(d => d.stops.sort((a, b) => a.t.localeCompare(b.t)));
+  editing = null; rebuild();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && editing) { editing = null; renderIndex(); } });
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest?.('.row'); if (!r) return;
+  drag = { di: +r.dataset.di, si: +r.dataset.si }; r.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+});
+const clearMarks = () => $$('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+document.addEventListener('dragover', e => {
+  if (!drag) return;
+  const rows = e.target.closest?.('.rows') || e.target.closest?.('.day')?.querySelector('.rows'); if (!rows) return;
+  e.preventDefault(); clearMarks();
+  const list = [...rows.querySelectorAll('.row')]; let idx = list.length;
+  for (let i = 0; i < list.length; i++) { const b = list[i].getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) { idx = i; break; } }
+  if (list.length) idx < list.length ? list[idx].classList.add('drop-before') : list[list.length - 1].classList.add('drop-after');
+  target = { di: +rows.dataset.di, si: idx };
+});
+document.addEventListener('drop', e => {
+  if (!drag || !target) return; e.preventDefault();
+  const [s] = days[drag.di].stops.splice(drag.si, 1);
+  let si = target.si; if (target.di === drag.di && drag.si < si) si--;
+  days[target.di].stops.splice(si, 0, s);
+  const st = days[target.di].stops, times = st.map(x => x.t).sort(); st.forEach((x, i) => { x.t = times[i]; });
+  drag = target = null; rebuild();
+});
+document.addEventListener('dragend', () => { drag = target = null; clearMarks(); $$('.dragging').forEach(r => r.classList.remove('dragging')); });
+
+/* Ask Gaia: ideas fill the box (they don't send), Enter sends */
+const ai = $('#askInput'), ab = $('#askBtn');
+ai.addEventListener('input', () => { ab.disabled = !ai.value.trim(); });
+ai.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#askForm').requestSubmit(); } });
+$$('[data-idea]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); ai.value = b.dataset.idea; ab.disabled = false; ai.focus(); }));
+$('#askForm').addEventListener('submit', e => {
+  e.preventDefault(); e.stopPropagation(); if (!ai.value.trim()) return;
+  const st = $('#askStatus'); st.textContent = 'Gaia is reshaping the trip…'; ai.value = ''; ab.disabled = true; ai.blur();
+  setTimeout(() => { st.textContent = 'Done. Changed stops are marked in the list.'; setTimeout(() => st.textContent = '', 4000); }, 1800);
+}, true);
+
+rebuild();
+})();
+</script>
+</body>
+</html>

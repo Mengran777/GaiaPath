@@ -20,6 +20,8 @@ interface HeaderProps {
   /** Signed out: show Log in / Create account instead of the user */
   isGuest?: boolean;
   onAuthNavigate?: (path: "/auth/login" | "/auth/register") => void;
+  /** Over the opening mosaics: no white ground, so the capitals show behind the logo */
+  transparent?: boolean;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -29,8 +31,9 @@ const Header: React.FC<HeaderProps> = ({
   onTabChange,
   isGuest = false,
   onAuthNavigate,
+  transparent = false,
 }) => (
-  <header className="bg-white px-5 lg:px-12 h-[72px] flex items-center justify-between gap-6 flex-shrink-0">
+  <header className={`${transparent ? "bg-transparent relative z-10" : "bg-white"} px-5 lg:px-12 h-[72px] flex items-center justify-between gap-6 flex-shrink-0`}>
     <button
       type="button"
       onClick={() => onTabChange?.("Home")}

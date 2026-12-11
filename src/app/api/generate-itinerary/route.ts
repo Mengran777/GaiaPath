@@ -8,7 +8,7 @@ import path from "path";
 import { retrievePois, RetrievedPoi, formatPoisForPrompt } from "@/lib/ai/poiRetrieval";
 import { generateJson, routeSchema } from "@/lib/ai/gemini";
 import { validateCoordinates } from "@/lib/ai/geo";
-import { selectUnsplashPhoto, withUtm, UnsplashPhoto } from "@/lib/unsplash";
+import { selectUnsplashPhoto, withUtm, UnsplashPhoto, trackUnsplashDownload } from "@/lib/unsplash";
 import { searchStopPhotos } from "@/lib/stopPhotoSearch";
 import { ROUTE_COVER_FALLBACKS, routeThemeOf } from "@/data/routeCoverFallbacks";
 import { galleryImageUrl } from "@/data/galleryDestinations";
@@ -100,19 +100,21 @@ function pickFallbackCover(badge: string, usedPhotoIds: Set<string>): UnsplashPh
 }
 
 // Module-level cache — survives across requests in the same server process
-const unsplashImageCache = new Map<string, UnsplashPhoto>();
+// (a few candidates per stop, so two stops of one route needn't share a photo)
+const unsplashImageCache = new Map<string, UnsplashPhoto[]>();
+const STOP_PHOTO_CANDIDATES = 3;
 
 // Cache key for a stop's photo
 const stopPhotoKey = (title: string, destination: string) => `${title.toLowerCase()}|${destination.toLowerCase()}`;
 
-// One photo per stop, widening the search when the narrow query finds nothing
-// (lib/stopPhotoSearch.ts). Misses are left empty: the page shows a placeholder.
+// A few candidate photos per stop, widening the search when the narrow query finds
+// nothing (lib/stopPhotoSearch.ts). Misses are left empty: the page shows a placeholder.
 async function fetchStopPhoto(title: string, destination: string): Promise<void> {
   if (!UNSPLASH_ACCESS_KEY) return;
   const key = stopPhotoKey(title, destination);
   if (unsplashImageCache.has(key)) return;
-  const [photo] = await searchStopPhotos(title, destination, 1, UNSPLASH_ACCESS_KEY);
-  if (photo) unsplashImageCache.set(key, photo);
+  const photos = await searchStopPhotos(title, destination, STOP_PHOTO_CANDIDATES, UNSPLASH_ACCESS_KEY, "small", false);
+  if (photos.length) unsplashImageCache.set(key, photos);
 }
 
 async function getPromptFromFile(filename: string): Promise<string> {
@@ -347,12 +349,29 @@ export async function POST(request: NextRequest) {
     ]);
     console.log("📍 Coordinate validation:", coordStats);
 
-    // Assign from cache
-    for (const { activity, keywords } of activityEntries) {
-      const photo = unsplashImageCache.get(keywords);
-      if (photo) {
-        activity.imageUrl = photo.url;
-        activity.imageAttribution = { photographerName: photo.photographerName, photographerUrl: photo.photographerUrl };
+    // Assign from cache: within a route, each stop takes its first candidate that
+    // no earlier stop of that route is using (the same stop keeps its photo).
+    // Only photos actually shown get Unsplash's download ping.
+    const tracked = new Set<string>();
+    for (const route of generatedItineraryData) {
+      const usedUrls = new Set<string>();
+      const byStop = new Map<string, UnsplashPhoto>();
+      for (const day of route.itinerary ?? []) {
+        for (const activity of day.activities ?? []) {
+          const keywords = stopPhotoKey(activity.title, destination);
+          const photo =
+            byStop.get(keywords) ??
+            (unsplashImageCache.get(keywords) ?? []).find((p) => !usedUrls.has(p.url.split("?")[0]));
+          if (!photo) continue;
+          byStop.set(keywords, photo);
+          usedUrls.add(photo.url.split("?")[0]);
+          activity.imageUrl = photo.url;
+          activity.imageAttribution = { photographerName: photo.photographerName, photographerUrl: photo.photographerUrl };
+          if (photo.downloadLocation && !tracked.has(photo.downloadLocation)) {
+            tracked.add(photo.downloadLocation);
+            trackUnsplashDownload(photo, UNSPLASH_ACCESS_KEY!);
+          }
+        }
       }
     }
 

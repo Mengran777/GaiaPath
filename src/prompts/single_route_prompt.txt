@@ -46,6 +46,7 @@ Special Requirements: {{specialNeeds}}
 9. Keep descriptions brief but informative (1-2 sentences max)
 10. Route title: 2 to 5 words, sentence case (only the first word and proper nouns capitalised), evocative, and WITHOUT the destination or city name (the page already shows it). Good: "Imperial treasures", "Flavours of the old capital", "Hidden natural retreats". Bad: "Imperial Treasures and Ancient Wonders of Beijing"
 11. Route description: one sentence, at most 22 words
+12. Day title: 2 to 4 words, sentence case, naming where the day is spent or its mood, WITHOUT the city name, "Day 1", "Arrival" or "Departure". Good: "The old town", "Belém, by the river", "Markets and slow lunches". Bad: "Arrival Day in Lisbon", "Day 2: Culture"
 
 **JSON FORMAT - Return ONLY this JSON object:**
 
@@ -64,7 +65,7 @@ Special Requirements: {{specialNeeds}}
   "itinerary": [
     {
       "day": 1,
-      "title": "Arrival Day in {{destination}}",
+      "title": "Short sentence-case name of the day, 2-4 words",
       "date": "YYYY-MM-DD",
       "activities": [
         {
@@ -80,7 +81,7 @@ Special Requirements: {{specialNeeds}}
     },
     {
       "day": 2,
-      "title": "Full Day Theme Related to {{theme}}",
+      "title": "Where the day is spent, or its mood",
       "date": "YYYY-MM-DD",
       "activities": [
         {

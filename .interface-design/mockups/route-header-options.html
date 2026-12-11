@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route page header, options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--soft:#4a4a4a;--muted:#8a8a8a;--line:#e8e8e8;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:90px}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  .serif{font-family:"Newsreader",serif}
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .quiet{opacity:.6;transition:opacity .4s}.quiet:hover{opacity:1}
+  header.site{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  header.site .logo{font:400 22px "Newsreader",serif}
+  header.site nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}header.site nav b{font-weight:400;color:var(--ink)}
+  .wrap{padding:0 48px}
+  .opt{display:none}.opt.on{display:block}
+  .bar{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+  .credit{font-size:11px;color:var(--muted);margin-top:8px}
+
+  /* the cover rests in a warm monochrome, like the home page; colour comes up under the pointer */
+  .cover{position:relative;overflow:hidden;background:#eee}
+  .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) sepia(.22) contrast(.9) brightness(1.06);transition:filter .9s var(--ease),transform 1.8s var(--ease)}
+  .cover:hover img{filter:none;transform:scale(1.015)}
+
+  /* A · white page, the title set like a book's title page, the photo held inside the margins */
+  .a .bar{padding-top:22px}
+  .a .head{margin-top:9vh;max-width:820px}
+  .a h1{font:400 60px/1.02 "Newsreader",serif;letter-spacing:-.015em;margin-top:14px}
+  .a .cover{margin-top:7vh;aspect-ratio:21/8}
+
+  /* B · title on the left, the photo on the right, both hung from one line */
+  .b .bar{padding-top:22px}
+  .b .grid{display:grid;grid-template-columns:minmax(0,1fr) 600px;gap:64px;margin-top:40px;align-items:end}
+  .b h1{font:400 64px/1.03 "Newsreader",serif;letter-spacing:-.012em;margin-top:14px}
+  .b .lede{margin-top:22px;font:italic 400 19px/1.45 "Newsreader",serif;color:var(--soft);max-width:30ch}
+  .b .cover{aspect-ratio:3/2;max-height:44vh}
+
+  /* C · the photo full width, the title set over its lower edge in white */
+  .c .cover{margin:0 -48px;height:62vh;min-height:420px}
+  .c .cover img{filter:grayscale(.35) sepia(.12) contrast(.95) brightness(.92)}
+  .c .cover:after{content:"";position:absolute;inset:auto 0 0 0;height:55%;background:linear-gradient(to top,rgba(10,8,6,.55),transparent)}
+  .c .over{position:absolute;z-index:1;left:48px;right:48px;bottom:44px;color:#fff}
+  .c .over .eyebrow{color:rgba(255,255,255,.75)}
+  .c h1{font:400 64px/1.0 "Newsreader",serif;letter-spacing:-.015em;margin-top:12px;max-width:16ch}
+  .c .bar{position:absolute;z-index:1;left:48px;right:48px;top:22px;color:#fff}
+  .c .ccredit{position:absolute;z-index:1;right:48px;bottom:16px;font-size:11px;color:rgba(255,255,255,.7)}
+
+  /* what follows: the day index, the day, the map, to judge the header in place */
+  .body{display:grid;grid-template-columns:220px 1fr 340px;gap:56px;margin-top:64px}
+  .days li{list-style:none;font:400 19px "Newsreader",serif;margin-bottom:20px;color:var(--muted)}.days li:first-child{color:var(--ink)}
+  .days small{display:block;font:400 14px "Inter Tight";color:var(--soft);margin:6px 0 0 18px}
+  .day h2{font:400 34px "Newsreader",serif}.day .ph{margin-top:24px;height:240px;background:#efece6}
+  .map{height:300px;background:#f4f4f2}
+
+  .rev{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:2px;background:#111;padding:4px;z-index:9}
+  .rev button{color:#bbb;font-size:12px;padding:7px 14px}.rev button.on{background:#fff;color:#111}
+</style>
+</head>
+<body>
+<header class="site"><span class="logo">GAIA</span><nav><span>Plan</span><b>Itineraries</b><span>Saved</span></nav></header>
+
+<div class="wrap">
+  <!-- A -->
+  <section class="opt a" data-o="a">
+    <div class="bar"><button class="quiet">All routes</button><button class="quiet">Save</button></div>
+    <div class="head">
+      <p class="eyebrow">Kyoto &nbsp;·&nbsp; December 18 to 21 &nbsp;·&nbsp; Four days</p>
+      <h1>Ancient Shrines and Flavours</h1>
+    </div>
+    <div class="cover"><img alt="" src="https://images.unsplash.com/photo-1505069446780-4ef442b5207f?w=2000&q=80"></div>
+    <p class="credit">Photo by Unsplash contributor</p>
+  </section>
+
+  <!-- B -->
+  <section class="opt b" data-o="b">
+    <div class="bar"><button class="quiet">All routes</button><button class="quiet">Save</button></div>
+    <div class="grid">
+      <div>
+        <p class="eyebrow">Kyoto &nbsp;·&nbsp; December 18 to 21</p>
+        <h1>Ancient Shrines and Flavours</h1>
+        <p class="lede">Four slow days between temple gardens and the stalls of Nishiki.</p>
+      </div>
+      <div><div class="cover"><img alt="" src="https://images.unsplash.com/photo-1505069446780-4ef442b5207f?w=1400&q=80"></div><p class="credit">Photo by Unsplash contributor</p></div>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="opt c" data-o="c">
+    <div class="cover">
+      <img alt="" src="https://images.unsplash.com/photo-1505069446780-4ef442b5207f?w=2200&q=80">
+      <div class="bar"><button class="quiet" style="opacity:.85">All routes</button><button class="quiet" style="opacity:.85">Save</button></div>
+      <div class="over"><p class="eyebrow">Kyoto &nbsp;·&nbsp; December 18 to 21</p><h1>Ancient Shrines and Flavours</h1></div>
+      <span class="ccredit">Photo by Unsplash contributor</span>
+    </div>
+  </section>
+
+  <div class="body">
+    <ul class="days"><li>I, Fri 18<small>Gion District stroll</small></li><li>II, Sat 19</li><li>III, Sun 20</li><li>IV, Mon 21</li></ul>
+    <div class="day"><h2>Friday, December 18</h2><div class="ph"></div></div>
+    <div class="map"></div>
+  </div>
+</div>
+
+<nav class="rev" aria-label="Compare"><button data-k="a">A 留白封面</button><button data-k="b">B 左文右图</button><button data-k="c">C 照片压题</button></nav>
+<script>
+const show = k => {
+  document.querySelectorAll('.opt').forEach(s => s.classList.toggle('on', s.dataset.o === k));
+  document.querySelectorAll('.rev button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  history.replaceState(null, '', '#' + k);
+};
+document.querySelectorAll('.rev button').forEach(b => b.addEventListener('click', () => show(b.dataset.k)));
+show(['a', 'b', 'c'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'a');
+</script>
+</body>
+</html>

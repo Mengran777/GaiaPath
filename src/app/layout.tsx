@@ -16,7 +16,7 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "Gaia — Journeys, gently planned",
+  title: "Home - Gaia",
 };
 
 export const viewport: Viewport = {

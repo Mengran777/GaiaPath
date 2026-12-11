@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route layout, more options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#111;--soft:#4a4a4a;--muted:#8a8a8a;--line:#e8e8e8;--paper:#f3efe8;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:100px}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .quiet{opacity:.6;transition:opacity .4s}.quiet:hover{opacity:1}
+  header.site{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  header.site .logo{font:400 22px "Newsreader",serif}
+  header.site nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}header.site nav b{font-weight:400;color:var(--ink)}
+  .wrap{padding:0 48px}
+  .bar{display:flex;justify-content:space-between;align-items:center;padding-top:18px}
+  .title{margin:34px 0 40px}
+  .title h1{font:400 52px/1.04 "Newsreader",serif;letter-spacing:-.012em;margin-top:12px}
+  .opt{display:none}.opt.on{display:block}
+
+  .ph{position:relative;overflow:hidden;background:#ebe7df}
+  .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) sepia(.22) contrast(.9) brightness(1.06);transition:filter .9s var(--ease),transform 1.6s var(--ease)}
+  .stop:hover .ph img,.ph:hover img{filter:none;transform:scale(1.03)}
+  .ph .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;font:400 18px/1.2 "Newsreader",serif;color:var(--soft);background:var(--paper)}
+  .t{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .n{font:400 22px/1.15 "Newsreader",serif;transition:opacity .3s}
+  .stop:hover .n{opacity:.6}
+  .x{font-size:14px;line-height:1.55;color:var(--soft)}
+  .go{font-size:12px;color:var(--muted);white-space:nowrap}
+
+  /* D · the trip drawn on the city: each stop's photo stands where it is */
+  .d .stage{position:relative;margin:0 -48px;height:76vh;min-height:520px;background:#f4f4f2}
+  .d #dmap{position:absolute;inset:0}
+  .leaflet-tile-pane{filter:grayscale(1) contrast(.55) brightness(1.3)}.leaflet-container{font-family:inherit;background:#f4f4f2}.leaflet-control-attribution{font-size:10px}
+  .d .days{position:absolute;z-index:500;left:48px;top:28px;background:#fff;padding:18px 22px;min-width:230px}
+  .d .days button{display:block;width:100%;padding:7px 0;font:400 19px "Newsreader",serif;color:var(--muted);transition:color .3s}
+  .d .days button.on{color:var(--ink)}
+  .d .days small{display:block;font:400 12px "Inter Tight";color:var(--muted)}
+  .snap{width:84px;background:#fff;padding:5px 5px 7px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.08);transition:transform .45s var(--ease)}
+  .snap:hover{transform:scale(1.12) translateY(-4px)}
+  .snap .ph{aspect-ratio:1}
+  .snap b{display:block;margin-top:5px;font:400 12px/1.2 "Newsreader",serif;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .snap i{font-style:normal;font-size:10px;color:var(--muted)}
+  .snap.dim{opacity:.28}
+  .d .under{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:48px;margin-top:44px}
+  .d .under h3{font:400 22px "Newsreader",serif;border-bottom:1px solid var(--ink);padding-bottom:10px}
+  .d .under .stop{display:grid;grid-template-columns:52px 1fr;width:100%;padding:11px 0;border-bottom:1px solid var(--line)}
+  .d .under .stop .n{font-size:18px}
+
+  /* E · one line down the page is the route; the stops hang from it, left and right */
+  .e .spine{position:relative;max-width:1080px;margin:0 auto}
+  .e .spine:before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #d8d3ca}
+  .e .chap{position:relative;text-align:center;padding:30px 0 40px;background:#fff}
+  .e .chap .r{font:400 58px/.9 "Newsreader",serif}
+  .e .chap .dn{font:400 26px "Newsreader",serif;margin-top:12px}
+  .e .chap .dd{font-size:13px;color:var(--muted);margin-top:4px}
+  .e .stop{position:relative;display:grid;grid-template-columns:1fr 120px 1fr;align-items:center;width:100%}
+  .e .stop .ph{aspect-ratio:3/2}
+  .e .stop .txt{padding:0 0}
+  .e .stop .mid{display:flex;justify-content:center}
+  .e .stop .mid span{background:#fff;padding:6px 0;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .e .stop.l .ph{grid-column:1;grid-row:1}.e .stop.l .txt{grid-column:3;grid-row:1}
+  .e .stop.r .ph{grid-column:3;grid-row:1}.e .stop.r .txt{grid-column:1;grid-row:1;text-align:right}
+  .e .stop .mid{grid-column:2;grid-row:1}
+  .e .stop .x{margin-top:8px;max-width:38ch}.e .stop.r .x{margin-left:auto}
+  .e .leg{position:relative;text-align:center;padding:26px 0}
+  .e .leg span{background:#fff;padding:4px 0}
+
+  /* F · a contents page: every day on one screen, its photos and its stops */
+  .f .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
+  .f .col .cover{aspect-ratio:4/5}
+  .f .col .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+  .f .col .strip .ph{aspect-ratio:1}
+  .f .head{display:flex;align-items:baseline;gap:14px;margin-top:22px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+  .f .head .r{font:400 40px/.9 "Newsreader",serif}
+  .f .head .dn{font:400 22px/1.15 "Newsreader",serif}
+  .f .head .dd{font-size:12px;color:var(--muted);margin-top:3px}
+  .f .stop{display:grid;grid-template-columns:52px 1fr;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}
+  .f .stop .n{font-size:19px}
+  .f .stop .go{display:block;margin-top:3px}
+
+  .scrim{position:fixed;inset:0;background:rgba(17,17,17,.18);opacity:0;pointer-events:none;transition:opacity .5s;z-index:2000}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,92vw);background:#fff;z-index:2001;transform:translateX(102%);transition:transform .6s var(--ease);overflow-y:auto;scrollbar-width:none}
+  body.open .scrim{opacity:1;pointer-events:auto}body.open .drawer{transform:none}
+  .drawer .top{display:flex;justify-content:space-between;padding:22px 32px}
+  .drawer .big{aspect-ratio:4/3}.drawer .big img{filter:none}
+  .drawer .body{padding:26px 32px 40px}
+  .drawer h2{font:400 34px/1.1 "Newsreader",serif;margin-top:6px}
+  .drawer .lead{font:400 19px/1.5 "Newsreader",serif;color:var(--soft);margin-top:14px}
+  .drawer .facts{margin-top:22px;border-top:1px solid var(--line)}
+  .drawer .facts div{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .drawer .facts span:first-child{color:var(--muted)}
+  .drawer .note{margin-top:22px;font:italic 400 18px/1.5 "Newsreader",serif;color:var(--soft)}
+
+  .rev{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:2px;background:#111;padding:4px;z-index:1500}
+  .rev button{color:#bbb;font-size:12px;padding:7px 14px}.rev button.on{background:#fff;color:#111}
+</style>
+</head>
+<body>
+<header class="site"><span class="logo">GAIA</span><nav><span>Plan</span><b>Itineraries</b><span>Saved</span></nav></header>
+
+<div class="wrap">
+  <div class="bar"><button class="quiet">All routes</button><button class="quiet">Save</button></div>
+  <div class="title"><p class="eyebrow">Lisbon, December 10 to 12</p><h1>Tiles, River and Light</h1></div>
+
+  <section class="opt d" data-o="d">
+    <div class="stage"><div id="dmap"></div><div class="days" id="ddays"></div></div>
+    <div class="under" id="dunder"></div>
+  </section>
+  <section class="opt e" data-o="e"><div class="spine" id="E"></div></section>
+  <section class="opt f" data-o="f"><div class="cols" id="F"></div></section>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Stop"></aside>
+
+<nav class="rev" aria-label="Options">
+  <button data-o="d">D 照片落在地图上</button><button data-o="e">E 中轴线</button><button data-o="f">F 目录页</button>
+</nav>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const U = (id, w) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&fit=crop`;
+const days = [
+  { r:'I', d:'Thursday, December 10', short:'Thu 10', name:'The old town', stops:[
+    { t:'09:30', e:'12:00', n:'São Jorge Castle', p:['1585334954347-e50fe83cc6ce'], ll:[38.7139,-9.1335], x:'Moorish walls above the old town, with the widest view of the river.', f:'Rated 4.7, €15' },
+    { t:'13:30', e:'16:00', n:'Alfama District Walk', p:['1501927023255-9063be98970c'], ll:[38.7119,-9.1300], x:'Narrow lanes, tiled fronts and small squares in the city’s oldest quarter.', f:'Rated 4.8, free', note:'Ask about fado on Thursday night' },
+    { t:'16:30', e:'18:00', n:'Praça do Comércio', p:['1653580978823-2f087049fa04'], ll:[38.7077,-9.1366], x:'The great square on the Tagus. Stay for the last of the light.', f:'Rated 4.6, free' } ]},
+  { r:'II', d:'Friday, December 11', short:'Fri 11', name:'Belém, by the river', stops:[
+    { t:'09:00', e:'11:30', n:'Jerónimos Monastery', p:['1592814072894-3be483c61c1c'], ll:[38.6979,-9.2068], x:'Carved limestone cloisters from the age of the great voyages.', f:'Rated 4.6, €12' },
+    { t:'12:00', e:'13:30', n:'Belém Tower', p:['1702560030824-02cf6c4761ef'], ll:[38.6916,-9.2160], x:'The 16th-century watchtower that once saw every ship leave.', f:'Rated 4.5, €8' },
+    { t:'15:00', e:'16:30', n:'Pastéis de Belém', p:['1670579237809-e48a2397e5c7'], ll:[38.6975,-9.2033], x:'Warm custard tarts, made to the same recipe since 1837.', f:'Rated 4.6, €5' } ]},
+  { r:'III', d:'Saturday, December 12', short:'Sat 12', name:'One quiet museum', stops:[
+    { t:'09:30', e:'12:00', n:'Calouste Gulbenkian Museum', p:[], ll:[38.7372,-9.1546], x:'One man’s collection, from Egypt to Lalique, set in a quiet garden.', f:'Rated 4.7, €10' } ]},
+];
+const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0]-a[0])*r, dLo = (b[1]-a[1])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const leg = (a, b) => { const d = km(a.ll, b.ll) * 1.3, walk = Math.round(d / 4.5 * 60);
+  return walk <= 25 ? `${Math.max(walk, 3)} min walk` : `${Math.round(d / 18 * 60) + 6} min by tram`; };
+const pic = (s, w) => s.p[0] ? `<img src="${U(s.p[0], w)}" alt="" loading="lazy">` : `<span class="none">${s.n}</span>`;
+const k = (di, si) => `${di}-${si}`;
+
+/* D */
+let map, snaps = [], lines = [], dDay = -1;
+const dList = () => {
+  $('#ddays').innerHTML = `<button data-day="-1" class="${dDay < 0 ? 'on' : ''}">The whole trip</button>` +
+    days.map((d, i) => `<button data-day="${i}" class="${dDay === i ? 'on' : ''}">${d.r}, ${d.name}<small>${d.d}</small></button>`).join('');
+};
+$('#dunder').innerHTML = days.map((d, di) => `<div><h3>${d.r}, ${d.name}</h3>${d.stops.map((s, si) =>
+  `<button class="stop" data-k="${k(di, si)}"><span class="t">${s.t}</span><span class="n">${s.n}</span></button>`).join('')}</div>`).join('');
+const dFocus = () => {
+  dList();
+  snaps.forEach(({ m, di }) => m.getElement()?.querySelector('.snap').classList.toggle('dim', dDay >= 0 && di !== dDay));
+  lines.forEach(({ l, di }) => l.setStyle({ opacity: dDay < 0 || di === dDay ? .75 : .12 }));
+  const pts = (dDay < 0 ? days.flatMap(d => d.stops) : days[dDay].stops).map(s => s.ll);
+  pts.length > 1 ? map.flyToBounds(pts, { padding:[110,110], duration:.9 }) : map.flyTo(pts[0], 15, { duration:.9 });
+};
+const ensureMap = () => {
+  if (map) { map.invalidateSize(); return; }
+  map = L.map('dmap', { scrollWheelZoom:false, zoomControl:false });
+  L.control.zoom({ position:'bottomright' }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap contributors', maxZoom:19 }).addTo(map);
+  days.forEach((d, di) => {
+    if (d.stops.length > 1) lines.push({ di, l: L.polyline(d.stops.map(s => s.ll), { color:'#8a5a3c', weight:1.5, opacity:.75, dashArray:'2 5' }).addTo(map) });
+    d.stops.forEach((s, si) => {
+      const m = L.marker(s.ll, { icon: L.divIcon({ className:'', iconSize:[84,112], iconAnchor:[42,112],
+        html:`<div class="snap stop" data-k="${k(di, si)}"><div class="ph">${pic(s, 200)}</div><b>${s.n}</b><i>${d.r}, ${s.t}</i></div>` }) }).addTo(map);
+      snaps.push({ m, di });
+    });
+  });
+  map.fitBounds(days.flatMap(d => d.stops).map(s => s.ll), { padding:[110,110] });
+};
+$('#ddays').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { dDay = +b.dataset.day; dFocus(); } });
+dList();
+
+/* E */
+let side = 0;
+$('#E').innerHTML = days.map((d, di) => `
+  <div class="chap"><div class="r">${d.r}</div><div class="dn">${d.name}</div><div class="dd">${d.d}</div></div>
+  ${d.stops.map((s, si) => `
+    ${si ? `<div class="leg go"><span>${leg(d.stops[si-1], s)}</span></div>` : ''}
+    <button class="stop ${side++ % 2 ? 'r' : 'l'}" data-k="${k(di, si)}">
+      <div class="ph">${pic(s, 900)}</div>
+      <div class="mid"><span>${s.t}</span></div>
+      <div class="txt"><div class="n">${s.n}</div><div class="x">${s.x}</div><div class="go" style="margin-top:8px">${s.t} to ${s.e}, ${s.f}</div></div>
+    </button>`).join('')}
+  <div style="height:56px"></div>`).join('');
+
+/* F */
+$('#F').innerHTML = days.map((d, di) => `<article class="col">
+  <button class="stop" data-k="${k(di, 0)}" style="display:block;padding:0;border:0"><div class="ph cover">${pic(d.stops[0], 900)}</div></button>
+  ${d.stops.length > 1 ? `<div class="strip">${d.stops.slice(1).map((s, si) => `<button class="stop" data-k="${k(di, si + 1)}" style="display:block;padding:0;border:0"><div class="ph">${pic(s, 240)}</div></button>`).join('')}</div>` : ''}
+  <div class="head"><span class="r">${d.r}</span><div><div class="dn">${d.name}</div><div class="dd">${d.d}</div></div></div>
+  ${d.stops.map((s, si) => `<button class="stop" data-k="${k(di, si)}"><span class="t">${s.t}</span><span><span class="n">${s.n}</span>${d.stops[si+1] ? `<span class="go">${leg(s, d.stops[si+1])} to the next</span>` : ''}</span></button>`).join('')}
+</article>`).join('');
+
+/* the opened stop */
+const openStop = (di, si) => {
+  const d = days[di], s = d.stops[si], next = d.stops[si + 1];
+  $('#drawer').innerHTML = `
+    <div class="top"><span class="eyebrow">${d.r}, ${d.short}</span><button class="quiet" data-close>Close</button></div>
+    <div class="ph big">${pic(s, 1200)}</div>
+    <div class="body"><div class="t">${s.t} to ${s.e}</div><h2>${s.n}</h2><p class="lead">${s.x}</p>
+      <div class="facts"><div><span>Rating and price</span><span>${s.f}</span></div>
+        ${next ? `<div><span>Next</span><span>${next.n}, ${leg(s, next)}</span></div>` : ''}</div>
+      ${s.note ? `<p class="note">${s.note}</p>` : ''}</div>`;
+  document.body.classList.add('open');
+};
+document.addEventListener('click', e => {
+  const s = e.target.closest('.stop[data-k]');
+  if (s) { const [di, si] = s.dataset.k.split('-').map(Number); openStop(di, si); return; }
+  if (e.target.closest('[data-close]') || e.target.id === 'scrim') document.body.classList.remove('open');
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('open'); });
+
+const show = o => {
+  $$('.opt').forEach(el => el.classList.toggle('on', el.dataset.o === o));
+  $$('.rev button').forEach(b => b.classList.toggle('on', b.dataset.o === o));
+  history.replaceState(null, '', '#' + o);
+  if (o === 'd') requestAnimationFrame(ensureMap);
+};
+$$('.rev button').forEach(b => b.onclick = () => show(b.dataset.o));
+show(location.hash.slice(1) || 'd');
+})();
+</script>
+</body>
+</html>
