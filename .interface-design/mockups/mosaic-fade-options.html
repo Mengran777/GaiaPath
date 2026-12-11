@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic, how the gold leaves</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#fff;color:#111;font:400 14px/1.6 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:28px 40px 40px}
+  h1{font:400 30px "Newsreader",serif}
+  .sub{margin-top:6px;color:#6b6b6b;font-size:13px}
+  .row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin-top:26px}
+  figure{display:flex;flex-direction:column}
+  iframe{width:100%;height:68vh;border:0;display:block;background:#fff;
+    -webkit-mask-image:linear-gradient(to bottom,#000 74%,transparent 98%);mask-image:linear-gradient(to bottom,#000 74%,transparent 98%)}
+  figcaption{margin-top:12px;border-top:1px solid #111;padding-top:10px}
+  figcaption b{display:block;font:400 20px "Newsreader",serif}
+  figcaption span{display:block;margin-top:4px;color:#6b6b6b;font-size:13px}
+</style>
+</head>
+<body>
+<h1>金箔褪去之后</h1>
+<p class="sub">五个女神都会自动铺满金箔，停 4 秒后开始褪色，褪完停一会儿再重来（正式版是 15 秒）。</p>
+<div class="row">
+  <figure><iframe src="mosaic-fade-engine.html?embed&rest=ghost&sweep=0&aw=1.02&fh=0.79&ft=0.13&demo&idle=4000&fade=speckle#gild-aura-athena"></iframe>
+    <figcaption><b>A 现在</b><span>一块一块随机褪回几乎看不见的浮雕，中途满身斑点，最后人像消失。</span></figcaption></figure>
+  <figure><iframe src="mosaic-fade-engine.html?embed&rest=ghost&sweep=0&aw=1.02&fh=0.79&ft=0.13&demo&idle=4000&fade=veil#gild-aura-athena"></iframe>
+    <figcaption><b>B 整体淡出</b><span>整尊像一起、慢慢地淡回去，没有斑点。终点和现在一样，又藏回纸里。</span></figcaption></figure>
+  <figure><iframe src="mosaic-fade-engine.html?embed&rest=ghost&sweep=0&aw=1.02&fh=0.79&ft=0.13&demo&idle=4000&fade=patina#gild-aura-athena"></iframe>
+    <figcaption><b>C 金沉成石色</b><span>背景的金箔退回纸里，人像留下来，变成温暖的旧石色，像一幅褪色的壁画。再划过时重新镀金。</span></figcaption></figure>
+  <figure><iframe src="mosaic-fade-engine.html?embed&rest=ghost&sweep=0&aw=1.02&fh=0.79&ft=0.13&demo&idle=4000&fade=line#gild-aura-athena"></iframe>
+    <figcaption><b>D 只留线稿</b><span>金色和颜色都退去，只留下人像最深的笔触，淡淡的褐色，像壁画下面的底稿。</span></figcaption></figure>
+  <figure><iframe src="mosaic-fade-engine.html?embed&rest=ghost&sweep=0&aw=1.02&fh=0.79&ft=0.13&demo&idle=4000&fade=hold#gild-aura-athena"></iframe>
+    <figcaption><b>E 不褪</b><span>镀好的金一直留着，只是光不再跟着你走，偶尔闪一下。离开页面再回来才重新藏起。</span></figcaption></figure>
+</div>
+</body>
+</html>
