@@ -7,6 +7,14 @@ export interface UnsplashAttribution {
 
 export interface UnsplashPhoto extends UnsplashAttribution {
   url: string;
+  /** Set while the photo is only a candidate: ping it with trackUnsplashDownload once it is used */
+  downloadLocation?: string;
+}
+
+/** The download-trigger ping for a candidate that has now been chosen */
+export function trackUnsplashDownload(photo: UnsplashPhoto, accessKey: string): void {
+  if (!photo.downloadLocation) return;
+  fetch(photo.downloadLocation, { headers: { Authorization: `Client-ID ${accessKey}` } }).catch(() => {});
 }
 
 const APP_NAME = "gaiapath";
@@ -25,6 +33,8 @@ export function selectUnsplashPhoto(
   result: any,
   urlField: "regular" | "small",
   accessKey: string,
+  /** false: only a candidate, the caller pings it later if it is used */
+  track = true,
 ): UnsplashPhoto | null {
   const url: string | undefined = result?.urls?.[urlField];
   const photographerName: string | undefined = result?.user?.name;
@@ -32,7 +42,8 @@ export function selectUnsplashPhoto(
   const downloadLocation: string | undefined = result?.links?.download_location;
   if (!url || !photographerName || !photographerProfile || !downloadLocation) return null;
 
+  const photo: UnsplashPhoto = { url, photographerName, photographerUrl: withUtm(photographerProfile) };
+  if (!track) return { ...photo, downloadLocation };
   fetch(downloadLocation, { headers: { Authorization: `Client-ID ${accessKey}` } }).catch(() => {});
-
-  return { url, photographerName, photographerUrl: withUtm(photographerProfile) };
+  return photo;
 }

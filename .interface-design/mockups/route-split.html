@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route, index and stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--faint:#bdbdbd;--line:#e8e8e8;--sand:#f3eee4;--terra:#a65a3a;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.6 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  input{cursor:text;outline:none}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .serif{font-family:"Newsreader",serif;letter-spacing:-.01em}
+
+  /* links: a hairline that draws in under the word */
+  .u{position:relative;color:var(--muted);transition:color .4s var(--ease)}
+  .u:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
+  .u:hover{color:var(--ink)}.u:hover:after{transform:scaleX(1);transform-origin:left}
+  .u:disabled{opacity:.35;cursor:default}.u:disabled:after{display:none}
+
+  header.site{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  header.site .logo{font:400 22px "Newsreader",serif}
+  header.site nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}header.site nav b{font-weight:400;color:var(--ink)}
+
+  /* the page is two things: the index of the trip, and the stage that shows one part of it */
+  .split{display:grid;grid-template-columns:400px minmax(0,1fr);gap:72px;padding:0 48px}
+
+  /* ── index ── */
+  .index{position:sticky;top:0;align-self:start;height:calc(100vh);overflow-y:auto;scrollbar-width:none;padding:6px 0 80px}
+  .index .top{display:flex;justify-content:space-between;font-size:13px}
+  .index h1{font:400 38px/1.06 "Newsreader",serif;letter-spacing:-.012em;margin-top:30px}
+  .index .meta{margin-top:12px;font-size:13px;color:var(--muted)}
+  .day{margin-top:44px}
+  .dayhead{display:block;width:100%;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+  .dayhead .eyebrow{display:flex;justify-content:space-between}
+  .dayhead .dn{display:block;margin-top:6px;font:400 23px/1.15 "Newsreader",serif;color:var(--muted);transition:color .45s var(--ease)}
+  .dayhead:hover .dn,.dayhead.on .dn{color:var(--ink)}
+
+  .row{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--line);background:#fff;transition:opacity .4s,transform .45s var(--ease),background .4s}
+  .row .t{font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums;transition:color .45s var(--ease)}
+  .row .open{display:flex;align-items:baseline;min-width:0}
+  .row .mark{flex:0 0 auto;width:0;height:1px;background:var(--ink);align-self:center;margin-right:0;transition:width .55s var(--ease),margin .55s var(--ease)}
+  .row .n{font:400 19px/1.3 "Newsreader",serif;color:var(--muted);transition:color .45s var(--ease);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row:hover .n,.row:hover .t{color:var(--ink)}
+  .row.on .n,.row.on .t{color:var(--ink)}
+  .row.on .mark{width:18px;margin-right:10px}
+  .row .acts{display:flex;gap:14px;font-size:12px;opacity:0;transform:translateX(6px);transition:opacity .35s,transform .45s var(--ease)}
+  .row:hover .acts,.row:focus-within .acts{opacity:1;transform:none}
+  .row[draggable=true]{cursor:grab}
+  .row.dragging{opacity:.3}
+  .row.gone{opacity:0;transform:translateX(-18px)}
+  .drop-before{box-shadow:inset 0 1px 0 var(--ink)}.drop-after{box-shadow:inset 0 -1px 0 var(--ink)}
+  .add{display:block;margin:12px 0 0 52px;font:400 16px "Newsreader",serif;color:var(--faint);transition:color .4s}
+  .add:hover{color:var(--ink)}
+  .empty{padding:13px 0 13px 52px;font-size:13px;color:var(--faint);border-bottom:1px solid var(--line)}
+  .index .ask{margin-top:40px;font-size:13px}
+
+  .form{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:baseline;padding:12px 0 14px;border-bottom:1px solid var(--ink)}
+  .form input{padding:2px 0;border-bottom:1px solid var(--line);transition:border-color .3s}
+  .form input:focus{border-color:var(--ink)}
+  .form .tm{font-size:13px;width:46px;font-variant-numeric:tabular-nums}
+  .form .nm{font:400 19px "Newsreader",serif;width:100%}
+  .form .btns{grid-column:2;display:flex;gap:16px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:12px}
+  .ink{background:var(--ink);color:#fff;padding:7px 16px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;transition:opacity .3s}.ink:hover{opacity:.8}
+
+  /* ── stage ── */
+  .stage{padding:6px 0 120px;min-height:100vh}
+  .media{position:relative;height:min(64vh,640px);min-height:380px;overflow:hidden;background:#f2f0ec}
+  .media .layer{position:absolute;inset:0;transition:opacity .7s var(--ease)}
+  .media .layer.off{opacity:0;pointer-events:none}
+  .media img{width:100%;height:100%;object-fit:cover;display:block}
+  .media .none{display:flex;align-items:center;justify-content:center;height:100%;font:400 30px "Newsreader",serif;color:var(--muted);background:var(--sand)}
+  .media .map{background:#f4f4f2}
+  .under{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:var(--muted)}
+  .under .sw{display:flex;gap:18px}
+  .under .sw button.on{color:var(--ink)}.under .sw button.on:after{transform:scaleX(1)}
+
+  .head{display:flex;justify-content:space-between;align-items:baseline;margin-top:52px}
+  .stage h2{font:400 62px/1.02 "Newsreader",serif;letter-spacing:-.015em;margin-top:14px;max-width:16ch}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:72px;margin-top:34px}
+  .lead{font:400 22px/1.5 "Newsreader",serif;color:var(--soft);max-width:34ch}
+  .note{margin-top:22px;font:italic 400 19px/1.5 "Newsreader",serif;color:var(--muted);max-width:34ch}
+  .facts div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .facts div:first-child{border-top:1px solid var(--ink)}
+  .facts span:first-child{color:var(--muted)}
+  .pager{display:grid;grid-template-columns:1fr 1fr;margin-top:88px;border-top:1px solid var(--ink)}
+  .pager button{padding:18px 0 0;display:block}
+  .pager button:last-child{text-align:right}
+  .pager .pn{display:block;margin-top:6px;font:400 26px/1.2 "Newsreader",serif;color:var(--muted);transition:color .45s var(--ease)}
+  .pager button:hover .pn{color:var(--ink)}
+  .pager button:disabled{visibility:hidden}
+
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:40px}
+  .grid3 button{display:block}
+  .grid3 .ph{aspect-ratio:4/5;overflow:hidden;background:#f2f0ec}
+  .grid3 .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 1.4s var(--ease)}
+  .grid3 button:hover .ph img{transform:scale(1.04)}
+  .grid3 .ph .none{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font:400 20px "Newsreader",serif;color:var(--muted);background:var(--sand)}
+  .grid3 .t{display:block;margin-top:12px;font-size:12px;color:var(--muted)}
+  .grid3 .n{display:block;margin-top:2px;font:400 21px/1.2 "Newsreader",serif}
+
+  /* how the stage changes: the old one fades, the photo is uncovered from the left, the words rise in order */
+  .stage.leave > *{opacity:0;transition:opacity .22s}
+  .stage.enter .media .layer.photo{animation:uncover 1.1s var(--ease) both}
+  .stage.enter .media .layer.photo img{animation:settle 1.6s var(--ease) both}
+  .stage.enter [data-r]{animation:rise .9s var(--ease) both;animation-delay:calc(.18s + var(--r) * .07s)}
+  @keyframes uncover{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  @keyframes settle{from{transform:scale(1.07)}to{transform:scale(1)}}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+  .leaflet-tile-pane{filter:grayscale(1) contrast(.55) brightness(1.3)}.leaflet-container{font-family:inherit;background:#f4f4f2}.leaflet-control-attribution{font-size:10px}
+  .pin{width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--ink);display:flex;align-items:center;justify-content:center;font:400 14px "Newsreader",serif;transition:background .4s,color .4s}
+  .pin.hot{background:var(--ink);color:#fff}
+
+  .toast{position:fixed;left:48px;bottom:28px;background:var(--ink);color:#fff;padding:11px 18px;font-size:13px;display:flex;gap:22px;opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .35s,transform .5s var(--ease);z-index:3000}
+  .toast.show{opacity:1;transform:none;pointer-events:auto}
+  .toast button{color:#fff;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<header class="site"><span class="logo">GAIA</span><nav><span>Plan</span><b>Itineraries</b><span>Saved</span></nav></header>
+
+<main class="split">
+  <aside class="index" id="index" aria-label="This trip"></aside>
+  <article class="stage" id="stage" aria-live="polite"></article>
+</main>
+<div class="toast" id="toast"><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const U = (id, w) => `https://images.unsplash.com/photo-${id}?w=${w}&q=82&fit=crop`;
+const days = [
+  { r:'I', d:'Thursday, December 10', name:'The old town', stops:[
+    { t:'09:30', e:'12:00', n:'São Jorge Castle', p:'1585334954347-e50fe83cc6ce', ll:[38.7139,-9.1335], x:'Moorish walls above the old town, with the widest view of the river.', rate:'4.7', price:'€15' },
+    { t:'13:30', e:'16:00', n:'Alfama District Walk', p:'1501927023255-9063be98970c', ll:[38.7119,-9.1300], x:'Narrow lanes, tiled fronts and small squares in the city’s oldest quarter.', rate:'4.8', price:'Free', note:'Ask about fado on Thursday night.' },
+    { t:'16:30', e:'18:00', n:'Praça do Comércio', p:'1653580978823-2f087049fa04', ll:[38.7077,-9.1366], x:'The great square on the Tagus. Stay for the last of the light.', rate:'4.6', price:'Free' } ]},
+  { r:'II', d:'Friday, December 11', name:'Belém, by the river', stops:[
+    { t:'09:00', e:'11:30', n:'Jerónimos Monastery', p:'1592814072894-3be483c61c1c', ll:[38.6979,-9.2068], x:'Carved limestone cloisters from the age of the great voyages.', rate:'4.6', price:'€12' },
+    { t:'12:00', e:'13:30', n:'Belém Tower', p:'1702560030824-02cf6c4761ef', ll:[38.6916,-9.2160], x:'The 16th-century watchtower that once saw every ship leave.', rate:'4.5', price:'€8' },
+    { t:'15:00', e:'16:30', n:'Pastéis de Belém', p:'1670579237809-e48a2397e5c7', ll:[38.6975,-9.2033], x:'Warm custard tarts, made to the same recipe since 1837.', rate:'4.6', price:'€5' } ]},
+  { r:'III', d:'Saturday, December 12', name:'One quiet museum', stops:[
+    { t:'09:30', e:'12:00', n:'Calouste Gulbenkian Museum', p:'', ll:[38.7372,-9.1546], x:'One man’s collection, from Egypt to Lalique, set in a quiet garden.', rate:'4.7', price:'€10' } ]},
+];
+const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0]-a[0])*r, dLo = (b[1]-a[1])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const leg = (a, b) => { if (!a.ll || !b.ll) return ''; const d = km(a.ll, b.ll) * 1.3, walk = Math.round(d / 4.5 * 60);
+  return walk <= 25 ? `${Math.max(walk, 3)} min walk` : `${Math.round(d / 18 * 60) + 6} min by tram`; };
+const flat = () => days.flatMap((d, di) => d.stops.map((s, si) => ({ di, si })));
+
+let sel = { di: 0, si: 0 };   // a stop {di, si}, or a whole day {di}
+let view = 'photo';           // what the stage's frame shows for a stop: photo or map
+let editing = null, drag = null, target = null, undoFn = null, toastTimer, map;
+
+/* ── index ── */
+const renderIndex = () => {
+  const count = days.reduce((n, d) => n + d.stops.length, 0);
+  $('#index').innerHTML = `
+    <div class="top"><button class="u">All routes</button><button class="u">Save</button></div>
+    <p class="eyebrow" style="margin-top:34px">Lisbon, December 10 to 12</p>
+    <h1>Tiles, River and Light</h1>
+    <p class="meta">${days.length} days, ${count} stops</p>
+    ${days.map((d, di) => `
+      <section class="day">
+        <button class="dayhead ${sel.si == null && sel.di === di ? 'on' : ''}" data-day="${di}">
+          <span class="eyebrow"><span>Day ${d.r}</span><span>${d.d.split(', ')[1]}</span></span>
+          <span class="dn">${d.name}</span>
+        </button>
+        <div class="rows" data-di="${di}">
+          ${d.stops.length ? '' : '<div class="empty">Drop a stop here</div>'}
+          ${d.stops.map((s, si) => editing === `${di}-${si}` ? form(s, `${di}-${si}`) : `
+            <div class="row ${sel.di === di && sel.si === si ? 'on' : ''}" draggable="true" data-di="${di}" data-si="${si}">
+              <span class="t">${s.t}</span>
+              <button class="open" data-open="${di}-${si}"><span class="mark"></span><span class="n">${s.n}</span></button>
+              <span class="acts"><button class="u" data-edit="${di}-${si}">Edit</button><button class="u" data-remove="${di}-${si}">Remove</button></span>
+            </div>`).join('')}
+        </div>
+        ${editing === `add-${di}` ? form({ t:'', n:'' }, `add-${di}`) : `<button class="add" data-add="${di}">Add a stop</button>`}
+      </section>`).join('')}
+    <div class="ask"><button class="u">Ask Gaia to reshape this trip</button></div>`;
+  $('.form .nm')?.focus();
+};
+const form = (s, key) => `
+  <form class="form" data-form="${key}">
+    <input class="tm" name="t" value="${s.t}" placeholder="10:00" aria-label="Start time">
+    <input class="nm" name="n" value="${s.n}" placeholder="A place, a café, a view" aria-label="Place">
+    <span class="btns"><button type="button" class="u" data-cancel>Cancel</button><button class="ink">Save</button></span>
+  </form>`;
+
+/* ── stage ── */
+const stopStage = () => {
+  const d = days[sel.di], s = d.stops[sel.si], all = flat();
+  const at = all.findIndex(x => x.di === sel.di && x.si === sel.si);
+  const prev = all[at - 1], next = all[at + 1];
+  const name = x => x ? days[x.di].stops[x.si].n : '';
+  const before = d.stops[sel.si - 1], after = d.stops[sel.si + 1];
+  let r = 0;
+  return `
+    <div class="media">
+      <div class="layer photo ${view === 'photo' ? '' : 'off'}">${s.p ? `<img src="${U(s.p, 1800)}" alt="${s.n}">` : `<div class="none">${s.n}</div>`}</div>
+      <div class="layer map ${view === 'map' ? '' : 'off'}" id="smap"></div>
+    </div>
+    <div class="under" data-r style="--r:${r++}">
+      <span class="sw"><button class="u ${view === 'photo' ? 'on' : ''}" data-view="photo">Photograph</button><button class="u ${view === 'map' ? 'on' : ''}" data-view="map">Map</button></span>
+      <span>${s.p ? 'Photo on Unsplash' : ''}</span>
+    </div>
+    <div class="head" data-r style="--r:${r++}"><span class="eyebrow">Day ${d.r}, ${d.d}</span><span class="eyebrow">${s.t} to ${s.e || 'open'}</span></div>
+    <h2 data-r style="--r:${r++}">${s.n}</h2>
+    <div class="cols" data-r style="--r:${r++}">
+      <div><p class="lead">${s.x}</p>${s.note ? `<p class="note">${s.note}</p>` : ''}</div>
+      <div class="facts">
+        ${s.rate ? `<div><span>Rating</span><span>${s.rate}</span></div>` : ''}
+        ${s.price ? `<div><span>Entry</span><span>${s.price}</span></div>` : ''}
+        ${before ? `<div><span>From ${before.n}</span><span>${leg(before, s)}</span></div>` : ''}
+        ${after ? `<div><span>To ${after.n}</span><span>${leg(s, after)}</span></div>` : ''}
+      </div>
+    </div>
+    <nav class="pager" data-r style="--r:${r++}">
+      <button data-go="${prev ? `${prev.di}-${prev.si}` : ''}" ${prev ? '' : 'disabled'}><span class="eyebrow">Previous</span><span class="pn">${name(prev)}</span></button>
+      <button data-go="${next ? `${next.di}-${next.si}` : ''}" ${next ? '' : 'disabled'}><span class="eyebrow">Next</span><span class="pn">${name(next)}</span></button>
+    </nav>`;
+};
+const dayStage = () => {
+  const d = days[sel.di]; let r = 0;
+  return `
+    <div class="media"><div class="layer map" id="smap"></div></div>
+    <div class="head" data-r style="--r:${r++}"><span class="eyebrow">Day ${d.r}, ${d.d}</span><span class="eyebrow">${d.stops.length} stops${d.stops.length ? `, ${d.stops[0].t} to ${d.stops[d.stops.length-1].e}` : ''}</span></div>
+    <h2 data-r style="--r:${r++}">${d.name}</h2>
+    <div class="grid3" data-r style="--r:${r++}">${d.stops.map((s, si) => `
+      <button data-open="${sel.di}-${si}"><div class="ph">${s.p ? `<img src="${U(s.p, 700)}" alt="" loading="lazy">` : `<div class="none">${s.n}</div>`}</div>
+        <span class="t">${s.t}</span><span class="n">${s.n}</span></button>`).join('')}</div>`;
+};
+const drawMap = () => {
+  if (map) { map.remove(); map = null; }
+  const el = $('#smap'); if (!el) return;
+  const d = days[sel.di], pts = d.stops.filter(s => s.ll).map(s => s.ll); if (!pts.length) return;
+  map = L.map(el, { scrollWheelZoom:false, zoomControl:false });
+  L.control.zoom({ position:'bottomright' }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap contributors', maxZoom:19 }).addTo(map);
+  if (pts.length > 1) L.polyline(pts, { color:'#a65a3a', weight:2, opacity:.85 }).addTo(map);
+  d.stops.forEach((s, si) => s.ll && L.marker(s.ll, { icon: L.divIcon({ className:'', iconSize:[28,28], iconAnchor:[14,14],
+    html:`<div class="pin ${sel.si === si ? 'hot' : ''}">${si + 1}</div>` }) }).on('click', () => go({ di: sel.di, si })).addTo(map));
+  const fit = () => { map.invalidateSize(); pts.length > 1 ? map.fitBounds(pts, { padding:[60,60] }) : map.setView(pts[0], 15); };
+  fit(); setTimeout(fit, 80);
+};
+let first = true;
+const renderStage = (animate = true) => {
+  const st = $('#stage');
+  const paint = () => {
+    st.innerHTML = sel.si == null ? dayStage() : stopStage();
+    st.classList.remove('leave');
+    if (animate) { st.classList.remove('enter'); void st.offsetWidth; st.classList.add('enter'); }
+    drawMap();
+  };
+  if (first || !animate) { first = false; paint(); return; }
+  st.classList.add('leave'); setTimeout(paint, 220);
+};
+const go = s => {
+  if (!s) return;
+  sel = s; editing = null; renderIndex(); renderStage();
+  if (scrollY > 72) scrollTo({ top: 72, behavior: 'smooth' });
+};
+
+/* ── interaction ── */
+const toast = (text, fn) => {
+  $('#toastText').textContent = text; undoFn = fn;
+  $('#toast').classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 5000);
+};
+$('#undo').onclick = () => { undoFn?.(); undoFn = null; $('#toast').classList.remove('show'); renderIndex(); renderStage(false); };
+const pair = v => v.split('-').map(Number);
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const o = t.closest('[data-open]'); if (o) { const [di, si] = pair(o.dataset.open); go({ di, si }); return; }
+  const g = t.closest('[data-go]'); if (g && g.dataset.go) { const [di, si] = pair(g.dataset.go); go({ di, si }); return; }
+  const dh = t.closest('[data-day]'); if (dh) { go({ di: +dh.dataset.day }); return; }
+  const v = t.closest('[data-view]'); if (v) {
+    view = v.dataset.view;
+    $$('.media .layer').forEach(l => l.classList.toggle('off', !l.classList.contains(view)));
+    $$('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+    if (view === 'map' && map) setTimeout(() => map.invalidateSize(), 30);
+    return;
+  }
+  const ed = t.closest('[data-edit]'); if (ed) { editing = ed.dataset.edit; renderIndex(); return; }
+  const ad = t.closest('[data-add]'); if (ad) { editing = `add-${ad.dataset.add}`; renderIndex(); return; }
+  if (t.closest('[data-cancel]')) { editing = null; renderIndex(); return; }
+  const rm = t.closest('[data-remove]'); if (rm) {
+    const [di, si] = pair(rm.dataset.remove), s = days[di].stops[si];
+    rm.closest('.row').classList.add('gone');
+    setTimeout(() => {
+      days[di].stops.splice(si, 1);
+      const wasSel = sel.di === di && sel.si === si;
+      if (wasSel) sel = days[di].stops[si] ? { di, si } : days[di].stops[si - 1] ? { di, si: si - 1 } : { di };
+      else if (sel.di === di && sel.si > si) sel.si--;
+      renderIndex(); if (wasSel || sel.si == null) renderStage(); else renderStage(false);
+      toast(`Removed ${s.n}`, () => { days[di].stops.splice(si, 0, s); });
+    }, 380);
+  }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target, key = f.dataset.form, t = f.t.value.trim(), n = f.n.value.trim();
+  if (!n) return;
+  let di, s;
+  if (key.startsWith('add-')) {
+    di = +key.slice(4);
+    s = { t: t || '10:00', e: '', n, p: '', ll: null, x: 'Gaia is finding a photograph and a few lines about this place.' };
+    days[di].stops.push(s);
+  } else {
+    const [a, b] = pair(key); di = a; s = days[di].stops[b]; s.t = t || s.t; s.n = n;
+  }
+  days[di].stops.sort((a, b) => a.t.localeCompare(b.t));
+  editing = null; sel = { di, si: days[di].stops.indexOf(s) };
+  renderIndex(); renderStage();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input')) { if (e.key === 'Escape') { editing = null; renderIndex(); } return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const all = flat(); if (!all.length) return;
+  e.preventDefault();
+  let at = all.findIndex(x => x.di === sel.di && x.si === sel.si);
+  if (at < 0) at = e.key === 'ArrowDown' ? -1 : all.findIndex(x => x.di === sel.di) + 0;
+  go(all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]);
+});
+
+/* drag a row to move it, even into another day */
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest?.('.row'); if (!r) return;
+  drag = { di: +r.dataset.di, si: +r.dataset.si }; r.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+});
+const clearMarks = () => $$('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+document.addEventListener('dragover', e => {
+  if (!drag) return;
+  const rows = e.target.closest?.('.rows') || e.target.closest?.('.day')?.querySelector('.rows'); if (!rows) return;
+  e.preventDefault(); clearMarks();
+  const list = [...rows.querySelectorAll('.row')]; let idx = list.length;
+  for (let i = 0; i < list.length; i++) { const b = list[i].getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) { idx = i; break; } }
+  if (list.length) idx < list.length ? list[idx].classList.add('drop-before') : list[list.length - 1].classList.add('drop-after');
+  target = { di: +rows.dataset.di, si: idx };
+});
+document.addEventListener('drop', e => {
+  if (!drag || !target) return; e.preventDefault();
+  const [s] = days[drag.di].stops.splice(drag.si, 1);
+  let si = target.si; if (target.di === drag.di && drag.si < si) si--;
+  days[target.di].stops.splice(si, 0, s);
+  const st = days[target.di].stops, times = st.map(x => x.t).sort(); st.forEach((x, i) => { x.t = times[i]; });
+  sel = { di: target.di, si }; drag = target = null; renderIndex(); renderStage();
+});
+document.addEventListener('dragend', () => { drag = target = null; clearMarks(); $$('.dragging').forEach(r => r.classList.remove('dragging')); });
+
+renderIndex(); renderStage();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, two goddesses</title>
+<!-- Design mockup only (not used by the app). A longer home that scrolls: Athena in her gold
+     arch stands to the right of the question; further down Nike, in scattered gold, stands to the
+     left of the places. Each mosaic is byzantine-mosaic.html, embedded; the pointer is passed in. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--line:#e8e8e8;--dim:#f2f0ec;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  header{position:absolute;z-index:3;top:0;left:0;right:0;height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .logo{font:400 22px "Newsreader",serif}
+  nav.top{display:flex;gap:28px;font-size:13px;color:var(--muted)}nav.top b{font-weight:400;color:var(--ink)}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  h1{font:400 50px/1.04 "Newsreader",serif;letter-spacing:-.01em;text-transform:uppercase;margin-top:14px}
+  h2{font:400 30px "Newsreader",serif}
+  input{display:block;width:100%;border:0;border-bottom:1px solid rgba(17,17,17,.2);font:400 24px "Newsreader",serif;padding:6px 0;outline:0;background:transparent}
+  input:focus{border-color:var(--ink)}input:focus::placeholder{color:transparent}
+  .next{margin-top:26px;background:var(--ink);color:#fff;border:0;height:48px;padding:0 32px;font:500 12px "Inter Tight";letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:opacity .35s var(--ease)}
+  .next:hover{opacity:.75}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  iframe.mosaic{position:absolute;border:0;background:transparent;pointer-events:none;z-index:0}
+
+  section{position:relative}
+  /* 1 · the question, Athena to the right */
+  .s1{height:100vh;min-height:680px}
+  .s1 .ask{position:absolute;z-index:2;left:9vw;top:50%;transform:translateY(-46%);width:min(440px,36vw)}
+  .s1 .ask input{margin-top:30px}
+  .s1 .down{position:absolute;z-index:2;left:9vw;bottom:44px;display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+  .s1 .down i{width:6px;height:6px;background:currentColor;transform:rotate(45deg)}
+  .s1 iframe{right:2vw;top:0;width:46vw;height:100%}
+  .s1 .cap{position:absolute;z-index:2;right:calc(2vw + 23vw);transform:translateX(50%);bottom:18px;white-space:nowrap}
+
+  /* 2 · the places, Nike to the left */
+  /* Nike stays in view while the places scroll past her */
+  .s2{display:grid;grid-template-columns:44vw 1fr;align-items:start}
+  .s2 .stage{position:sticky;top:0;height:100vh}
+  .s2 .stage iframe{position:absolute;inset:0;width:100%;height:100%}
+  .s2 .places{position:relative;z-index:2;margin:0 6vw 0 2vw;padding:16vh 0 18vh}
+  .s2 .places p.lede{margin-top:16px;font:400 19px/1.45 "Newsreader",serif;color:var(--soft);max-width:460px}
+  .grid{margin-top:36px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px 18px}
+  .card{transition:opacity .5s var(--ease)}
+  .grid:hover .card{opacity:.4}.grid .card:hover{opacity:1}
+  .ph{display:block;position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--dim)}
+  .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .7s var(--ease)}
+  .card:hover .ph img{transform:scale(1.04)}
+  .city{display:block;margin-top:12px;font:400 18px "Newsreader",serif;text-transform:uppercase;letter-spacing:.02em}
+  .ctry{display:block;margin-top:2px}
+  .s2 .cap{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:18px;white-space:nowrap}
+
+  /* ── calmer variants ── */
+  /* 1 · photos rest in stone, as the mosaic does; colour comes up under the pointer */
+  .ph img{transition:transform .7s var(--ease),filter .6s var(--ease)}
+  .v1 .ph img{filter:grayscale(1) sepia(.22) contrast(.88) brightness(1.08)}
+  .v1 .card:hover .ph img{filter:none}
+  .v4 .s3 .ph img{filter:grayscale(1) sepia(.22) contrast(.88) brightness(1.08)}   /* the photo row rests as bisque, like the goddesses; colour comes back on hover */
+  .v4 .s3 .card:hover .ph img{filter:none}
+  /* 2 · the places as a list of names; one photograph at a time, in one frame */
+  .index,.peekwrap,.quote,.s3{display:none}
+  .v2 .grid{display:none}
+  .v2 .places{display:grid;grid-template-columns:1fr 34%;gap:44px;align-items:start}
+  .v2 .places>h2,.v2 .places>p.lede{grid-column:1/-1}
+  .v2 .index{display:block;list-style:none;margin-top:18px}
+  .index button{display:flex;align-items:baseline;justify-content:space-between;width:100%;padding:13px 0;border-bottom:1px solid var(--line);transition:opacity .4s var(--ease)}
+  .index:hover button{opacity:.4}.index button:hover{opacity:1}
+  .index .c{font:400 30px "Newsreader",serif;text-transform:uppercase;letter-spacing:.01em}.index .k{font-size:12px;color:var(--muted)}
+  .v2 .peekwrap{display:block;position:sticky;top:22vh;margin-top:18px;aspect-ratio:3/4;background:var(--dim);overflow:hidden}
+  .peekwrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .55s var(--ease)}
+  .peekwrap img.on{opacity:1}
+  .peekwrap span{position:absolute;inset:auto 0 16px 0;text-align:center;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  /* 3 · apart: Nike has the screen to herself; the photographs come after her, on plain paper */
+  .v3 .s2{display:block;height:100vh;min-height:640px}
+  .v3 .s2 .stage{position:absolute;left:0;top:0;width:50vw;height:100%}
+  .v3 .s2 .places{display:none}
+  .v3 .quote{display:block;position:absolute;z-index:2;right:9vw;top:50%;transform:translateY(-50%);width:min(420px,34vw)}
+  .quote p{font:400 34px/1.18 "Newsreader",serif}
+  .quote a{display:inline-flex;gap:10px;align-items:center;margin-top:30px;color:var(--muted);font-size:13px;text-decoration:none}
+  .quote a i{width:6px;height:6px;background:currentColor;transform:rotate(45deg)}
+  .v3 .s3{display:block;padding:12vh 48px 16vh}
+  .s3 .row{margin-top:36px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+  .s3 .row:hover .card{opacity:.4}.s3 .row .card:hover{opacity:1}
+  .s3 .ph img{transition:transform 1.6s var(--ease),filter .7s var(--ease)}.s3 .card:hover .ph img{transform:scale(1.03)}
+  .note{display:block;margin-top:8px;font:italic 400 15px/1.35 "Newsreader",serif;color:var(--soft);opacity:0;transform:translateY(4px);transition:opacity .6s var(--ease),transform .6s var(--ease);min-height:4.1em}
+  .s3 .row .card{align-self:start}   /* buttons centre their content: keep every card hung from the top */
+  .s3 .card:hover .note{opacity:1;transform:none}
+
+  /* 4 · both goddesses on the first screen, Athena to the left and Nike to the right of the
+     question; the photographs follow on plain paper */
+  .nike2{display:none}
+  .v4 .nike2{display:block;right:1vw;top:0;width:34vw;height:100%}
+  .v4 .s1 iframe.athena{right:auto;left:1vw;width:34vw}
+  .v4 .s1 .ask{left:50%;transform:translate(-50%,-46%);width:min(400px,28vw);text-align:center}
+  .v4 .s1 h1{font-size:clamp(34px,3.4vw,50px)}
+  .v4 .s1 .ask .next{margin-left:auto;margin-right:auto}
+  .v4 .s1 .ask input{text-align:center}
+  .s1 .ask .field{position:relative;margin-top:30px}.s1 .ask .field input{margin-top:0}
+  /* while you write, the goddesses step back */
+  .s1 iframe.athena,.s1 .nike2{transition:opacity .9s var(--ease)}
+  body.writing .s1 iframe.athena,body.writing .s1 .nike2{opacity:.5}
+  .v4 .s1 .down{left:50%;transform:translateX(-50%)}
+  .v4 .s1 .cap{right:auto;left:calc(2vw + 15vw);transform:translateX(-50%)}
+  .v4 .s1 .cap2{display:block;position:absolute;z-index:2;right:calc(2vw + 15vw);transform:translateX(50%);bottom:18px}
+  .cap2{display:none}
+  .v4 .s1 .cap,.v4 .s1 .cap2{display:none}           /* nothing points at them: they are found */
+  /* cropped: both stand the same height, cut at one line, a hairline under each */
+  .v4.crop .s1 iframe.athena,.v4.crop .s1 .nike2{top:72px;height:calc(84vh - 72px)}
+  .cut{display:none;position:absolute;z-index:2;top:84vh;border-top:1px solid #d9d9d9}
+  .v4.crop .cut{display:none}
+  /* no hard edge where the goddesses are cut: they fade out over the last stretch */
+  .v4.crop .s1 iframe.athena{height:calc(96vh - 72px)}   /* Athena runs further down the page before she is cut */
+  .v4.crop .s1 iframe.athena,.v4.crop .s1 .nike2{-webkit-mask-image:linear-gradient(to bottom,#000 78%,transparent);mask-image:linear-gradient(to bottom,#000 78%,transparent)}
+  .v4.crop .s1 iframe.athena{-webkit-mask-image:linear-gradient(to bottom,#000 74%,transparent 98%);mask-image:linear-gradient(to bottom,#000 74%,transparent 98%)}   /* Athena keeps more of her robe; only the last sliver fades */
+  .cut.l{left:calc(1vw + 34vw * .1);width:calc(34vw * .8)}.cut.r{right:calc(1vw + 34vw * .1);width:calc(34vw * .8)}
+  /* columns: a hairline Ionic pair framing each goddess, under a plain architrave */
+  .cols{display:none}
+  /* columns: marble, laid in mosaic and hidden like the goddesses; they stand at the edges of the
+     screen, capital and base just showing in its corners, and the goddesses stand in front of them */
+  .colm{display:none;position:absolute;top:0;height:100%;width:260px;z-index:0}
+  .v4.columns .colm{display:block}
+  .s1 iframe.colm{width:380px;top:0;height:100%;opacity:.55}     /* the columns stay light even when laid */
+  .s1 iframe.colm.l{left:calc(8vh - 190px);right:auto}.s1 iframe.colm.r{right:calc(8vh - 190px);left:auto}
+  /* each column fades out toward the middle of the screen */
+  .s1 iframe.colm.l{-webkit-mask-image:linear-gradient(to right,#000 48%,transparent 82%),linear-gradient(to bottom,#000 50%,transparent 90%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,#000 48%,transparent 82%),linear-gradient(to bottom,#000 50%,transparent 90%);mask-composite:intersect}
+  .s1 iframe.colm.r{-webkit-mask-image:linear-gradient(to left,#000 48%,transparent 82%),linear-gradient(to bottom,#000 50%,transparent 90%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to left,#000 48%,transparent 82%),linear-gradient(to bottom,#000 50%,transparent 90%);mask-composite:intersect}
+  .v4 .s1 iframe.athena,.v4 .s1 .nike2{z-index:1}
+  .v4 .s2{display:none}
+  .v4 .s3{display:block;padding:22vh 48px 16vh}   /* a full breath of white between the opening and the places */
+
+  .rev{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;background:#111;color:#bbb;display:flex;padding:4px;font-size:13px;white-space:nowrap}
+  .rev button{color:inherit;padding:8px 14px}.rev button.on{background:#fff;color:#111}
+
+  footer{margin:0 48px;padding:22px 0 36px;display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header><span class="logo">GAIA</span><nav class="top"><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+
+<section class="s1" id="s1">
+  <iframe class="mosaic athena" title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&v=13&rest=ghost&sweep=0&aw=1.02&g=aura#gild-aura-athena"></iframe>
+  <iframe class="mosaic nike2" title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&rest=ghost&sweep=0#gild-aura-nike"></iframe>
+  <div class="ask">
+    <h1>Where will<br>you wander?</h1>
+    <div class="field" id="field"><input id="dest" placeholder="Name a city, or choose one below…" aria-label="Destination" autocomplete="off"></div>
+    <button class="next">Next</button>
+  </div>
+  <a class="down" href="#s2">Or choose a place</a>
+  <iframe class="mosaic colm l" title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&rest=ghost&sweep=0&k=0.62&fh=1.12&ft=0.015&sx=1.55&gf=0.4&gt=32&gy=0.22&gl=0.12#gild-none-column"></iframe><iframe class="mosaic colm r" title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&rest=ghost&sweep=0&k=0.62&fh=1.12&ft=0.015&sx=1.55&gf=0.4&gt=32&gy=0.22&gl=0.12#gild-none-column"></iframe>
+  <svg class="cols l" id="colsL" aria-hidden="true"></svg><svg class="cols r" id="colsR" aria-hidden="true"></svg>
+  <div class="cut l"></div><div class="cut r"></div>
+  <p class="cap eyebrow">Athena</p><p class="cap2 eyebrow">Nike</p>
+</section>
+
+<section class="s2" id="s2">
+  <div class="stage"><iframe class="mosaic" title="" aria-hidden="true" tabindex="-1" src="byzantine-mosaic.html?embed&rest=ghost&sweep=0#gild-aura-nike"></iframe><p class="cap eyebrow">Nike</p></div>
+  <div class="places">
+    <h2>Places to begin</h2>
+    <p class="lede">A handful of places to start from. Choose one and we will plan the days around it.</p>
+    <div class="grid" id="grid"></div>
+    <ol class="index" id="index"></ol>
+    <div class="peekwrap" id="peek"><span>Point at a place</span></div>
+  </div>
+  <div class="quote"><p>Choose a place, or let one choose you.</p><a href="#s3"><i></i>Places to begin</a></div>
+</section>
+
+<section class="s3" id="s3">
+  <h2>Places to begin</h2>
+  <div class="row" id="row"></div>
+</section>
+
+<nav class="rev" aria-label="Compare"><button data-v="0">现在</button><button data-v="1">1 照片素坯</button><button data-v="2">2 文字目录</button><button data-v="3">3 分屏错开</button><button data-v="4">4 双女神同屏</button><i style="width:1px;background:#444;margin:6px 5px"></i><button data-ath="aura">雅典娜：散金</button><button data-ath="apse">雅典娜：拱门</button><i style="width:1px;background:#444;margin:6px 5px"></i><button data-crop="1">等高截断</button><button data-crop="0">完整</button><i style="width:1px;background:#444;margin:6px 5px"></i><button data-col="1">罗马柱</button><button data-col="0">无柱</button></nav>
+<footer><span>Gaia</span><span>Photographs from Unsplash</span></footer>
+
+<script>
+(() => {
+const PLACES = [["Kyoto","Japan","photo-1505069446780-4ef442b5207f"],["Lisbon","Portugal","photo-1536663815808-535e2280d2c2"],["Dolomites","Italy","photo-1619371208402-615001f13a45"],["Barcelona","Spain","photo-1738036391388-2d9b1fd54c9c"],["Paris","France","photo-1772119044027-04e80adeda6b"],["Marrakech","Morocco","photo-1653323792487-6ecc6217040b"]];
+const src = (id, w, h) => `https://images.unsplash.com/${id}?w=${w}&h=${h}&q=80&fit=crop`;
+document.getElementById('grid').innerHTML = PLACES.map(([c, k, id]) =>
+  `<button class="card" data-city="${c}, ${k}"><span class="ph"><img src="${src(id, 480, 640)}" alt=""></span><span class="city">${c}</span><span class="ctry eyebrow">${k}</span></button>`).join('');
+const NOTES = { Kyoto: "Where moss keeps the hours, and maples burn slowly.", Lisbon: "A city that climbs toward the light, then lingers by the river.", Dolomites: "Stone that turns rose at dusk, and silence above the clouds.", Barcelona: "The sea at the end of every street, and nights that begin late.", Paris: "Rain on the zinc roofs, and a bridge for every mood.", Marrakech: "Saffron on the air, the Atlas waiting in the haze." };
+const card = ([c, k, id]) => `<button class="card" data-city="${c}, ${k}"><span class="ph"><img src="${src(id, 480, 640)}" alt=""></span><span class="city">${c}</span><span class="ctry eyebrow">${k}</span><span class="note">${NOTES[c] || ""}</span></button>`;
+document.getElementById('row').innerHTML = PLACES.map(card).join('');
+document.getElementById('index').innerHTML = PLACES.map(([c, k]) => `<li><button class="place" data-city="${c}, ${k}"><span class="c">${c}</span><span class="k">${k}</span></button></li>`).join('');
+const peek = document.getElementById('peek');
+peek.insertAdjacentHTML('afterbegin', PLACES.map(([c, , id]) => `<img alt="" data-c="${c}" src="${src(id, 600, 800)}">`).join(''));
+document.getElementById('index').addEventListener('mouseover', e => {
+  const p = e.target.closest('.place'); if (!p) return;
+  peek.querySelectorAll('img').forEach(i => i.classList.toggle('on', p.dataset.city.startsWith(i.dataset.c)));
+});
+document.getElementById('index').addEventListener('mouseleave', () => peek.querySelectorAll('img').forEach(i => i.classList.remove('on')));
+const dest = document.getElementById('dest');
+document.addEventListener('click', e => {
+  if (!e.target.closest('.grid, .index, .row')) return;
+  const c = e.target.closest('[data-city]'); if (!c) return;
+  dest.value = c.dataset.city; scrollTo({ top: 0, behavior: 'smooth' });
+});
+document.querySelector('.down').addEventListener('click', e => { e.preventDefault(); document.getElementById(document.body.classList.contains('v4') ? 's3' : 's2').scrollIntoView({ behavior: 'smooth' }); });
+document.querySelector('.quote a').addEventListener('click', e => { e.preventDefault(); document.getElementById('s3').scrollIntoView({ behavior: 'smooth' }); });
+const ath = document.querySelector('iframe.athena');
+const nike2 = document.querySelector('iframe.nike2');
+const opt = { ath: 'aura', crop: '1', col: '1' };
+const srcFor = (fig, gr) => `byzantine-mosaic.html?embed&v=13&rest=ghost&sweep=0&aw=1.02${opt.crop === '1' ? (fig === 'athena' ? '&fh=0.79&ft=0.13' : '&fh=0.92&ft=0.15') : ''}&g=${gr}#gild-${gr}-${fig}`;
+function apply() {
+  ath.src = srcFor('athena', opt.ath); nike2.src = srcFor('nike', 'aura');
+  document.body.classList.toggle('crop', opt.crop === '1'); document.body.classList.toggle('columns', opt.col === '1');
+  for (const k of ['ath', 'crop', 'col']) document.querySelectorAll(`[data-${k}]`).forEach(b => b.classList.toggle('on', b.dataset[k] === opt[k]));
+  drawColumns();
+}
+for (const k of ['ath', 'crop', 'col']) document.querySelectorAll(`[data-${k}]`).forEach(b => b.addEventListener('click', () => { opt[k] = b.dataset[k]; apply(); }));
+// a hairline Ionic column: plinth and torus at the foot, a fluted shaft, the capital's volutes, an abacus
+function column(x, y0, y1, wd) {
+  const r = wd / 2, cap = wd * 0.9, base = wd * 0.55, l = [];
+  const ln = (a, b, c, d) => l.push(`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`);
+  const rect = (a, b, c, d) => l.push(`<rect x="${a}" y="${b}" width="${c}" height="${d}"/>`);
+  rect(x - r - 6, y1 - 8, wd + 12, 8);                       // plinth
+  rect(x - r - 3, y1 - 8 - base * 0.5, wd + 6, base * 0.5);  // torus
+  const s0 = y0 + cap, s1 = y1 - 8 - base * 0.5;
+  ln(x - r, s0, x - r * 0.92, s1); ln(x + r, s0, x + r * 0.92, s1);   // the shaft, a little entasis
+  for (let i = 1; i < 5; i++) { const u = -r + (wd * i) / 5; ln(x + u * 0.96, s0 + 6, x + u * 0.9, s1 - 6); }
+  rect(x - r - 9, y0, wd + 18, 5);                           // abacus
+  ln(x - r - 6, y0 + cap * 0.62, x + r + 6, y0 + cap * 0.62);  // echinus
+  for (const sd of [-1, 1]) {                                // volutes
+    const vx = x + sd * (r + 4), vy = y0 + cap * 0.42;
+    l.push(`<circle cx="${vx}" cy="${vy}" r="${cap * 0.3}"/><circle cx="${vx}" cy="${vy}" r="${cap * 0.15}"/><circle cx="${vx}" cy="${vy}" r="1.2"/>`);
+  }
+  return l.join('');
+}
+function drawColumns() {
+  const sec = document.getElementById('s1').getBoundingClientRect();
+  for (const [svg, fr] of [[document.getElementById('colsL'), ath], [document.getElementById('colsR'), nike2]]) {
+    const b = fr.getBoundingClientRect(), x0 = b.left - sec.left, w = b.width;
+    const top = 120, bot = opt.crop === '1' ? innerHeight * 0.84 : innerHeight - 30, wd = Math.max(16, w * 0.045);
+    Object.assign(svg.style, { left: x0 + 'px', top: '0px', width: w + 'px', height: innerHeight + 'px' });
+    svg.setAttribute('viewBox', `0 0 ${w} ${innerHeight}`);
+    const a = w * 0.1, c = w * 0.9;
+    svg.innerHTML = `<g fill="none" stroke="#d6d1c7" stroke-width="1">${column(a + wd, top, bot, wd)}${column(c - wd, top, bot, wd)}<line x1="${a - 8}" y1="${top - 14}" x2="${c + 8}" y2="${top - 14}"/><line x1="${a - 8}" y1="${top - 22}" x2="${c + 8}" y2="${top - 22}"/></g>`;
+  }
+}
+addEventListener('resize', drawColumns);
+apply();
+const show = v => { ['v0', 'v1', 'v2', 'v3', 'v4'].forEach(c => document.body.classList.toggle(c, c === 'v' + v)); requestAnimationFrame(drawColumns); document.querySelectorAll('.rev [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); history.replaceState(null, '', '#' + v); };
+document.querySelectorAll('.rev [data-v]').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+show(['0', '1', '2', '3', '4'].includes(location.hash.slice(1)) ? location.hash.slice(1) : '4');
+
+// each goddess gilds where the pointer passes; the pointer is passed into both
+const frames = [...document.querySelectorAll('iframe.mosaic')];
+const post = (f, m) => f.contentWindow && f.contentWindow.postMessage(m, '*');
+addEventListener('pointermove', e => {
+  for (const f of frames) {
+    const b = f.getBoundingClientRect();
+    post(f, { type: 'ptr', x: e.clientX - b.left, y: e.clientY - b.top, active: e.clientY > b.top - 60 && e.clientY < b.bottom + 60 });
+  }
+}, { passive: true });
+// Nike's opening sweep of gold plays when she first comes into view, not while she is off screen
+let seen = false;
+new IntersectionObserver(([en]) => { if (en.isIntersecting && !seen) { seen = true; post(document.querySelector('.s2 iframe'), { type: 'sweep' }); } }, { threshold: 0.45 }).observe(document.getElementById('s2'));
+// ── the question ──
+// while you write, the goddesses step back
+dest.addEventListener("focus", () => document.body.classList.add("writing"));
+dest.addEventListener("blur", () => document.body.classList.remove("writing"));
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── touch screens have no pointer to pass over the goddesses: a light wanders by itself ──
+const touch = matchMedia("(hover: none)").matches || new URLSearchParams(location.search).has("touch");
+if (touch && !reduce) {
+  const t0 = performance.now();
+  const wander = now => {
+    const t = (now - t0) / 1000, x = innerWidth * (0.5 + 0.46 * Math.sin(t / 6.5)), y = innerHeight * (0.42 + 0.26 * Math.sin(t / 3.9 + 1));
+    // it passes for a while, then rests so the gold can fade back into the stone, and comes again
+    if (scrollY < innerHeight * 0.8 && t % 34 < 16) for (const f of [ath, nike2]) { const b = f.getBoundingClientRect(); post(f, { type: "ptr", x: x - b.left, y: y - b.top, active: true }); }
+    requestAnimationFrame(wander);
+  };
+  setTimeout(() => requestAnimationFrame(wander), 3800);
+}
+addEventListener("touchmove", e => { const p = e.touches[0]; for (const f of frames) { const b = f.getBoundingClientRect(); post(f, { type: "ptr", x: p.clientX - b.left, y: p.clientY - b.top, active: true }); } }, { passive: true });
+})();
+</script>
+</body>
+</html>

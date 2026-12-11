@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route, overview list then details</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#111;--soft:#4a4a4a;--muted:#8a8a8a;--line:#e8e8e8;--paper:#f3efe8;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:120px}
+  button,input{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  input{cursor:text;outline:none}
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .quiet{color:var(--muted);transition:color .3s}.quiet:hover{color:var(--ink)}
+  header.site{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  header.site .logo{font:400 22px "Newsreader",serif}
+  header.site nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}header.site nav b{font-weight:400;color:var(--ink)}
+  .wrap{padding:0 48px}
+  .bar{display:flex;justify-content:space-between;align-items:center;padding-top:18px}
+  .title{margin:30px 0 44px;display:flex;justify-content:space-between;align-items:flex-end;gap:40px}
+  .title h1{font:400 52px/1.04 "Newsreader",serif;letter-spacing:-.012em;margin-top:12px}
+  .title .sum{font-size:14px;color:var(--soft);text-align:right;line-height:1.7}
+
+  .ph{position:relative;overflow:hidden;background:#ebe7df}
+  .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) sepia(.22) contrast(.9) brightness(1.06);transition:filter .9s var(--ease),transform 1.6s var(--ease)}
+  .ph .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;font:400 13px/1.2 "Newsreader",serif;color:var(--soft);background:var(--paper)}
+  .row:hover .ph img,.row.on .ph img{filter:none}
+
+  /* the page: first the list alone; open a stop and the list steps aside for its details */
+  .page{display:flex;gap:56px;align-items:flex-start}
+  .list{width:min(920px,100%);flex:0 0 auto;transition:width .7s var(--ease)}
+  body.opened .list{width:440px}
+  .detail{flex:1 1 0;min-width:0;position:sticky;top:24px;opacity:0;transform:translateX(40px);pointer-events:none;transition:opacity .5s .15s,transform .7s var(--ease)}
+  body.opened .detail{opacity:1;transform:none;pointer-events:auto}
+  body:not(.opened) .detail{position:absolute;right:48px;width:0;overflow:hidden}
+
+  /* the list */
+  .day{margin-bottom:46px}
+  .dayhead{display:flex;align-items:baseline;gap:16px;width:100%;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+  .dayhead .r{font:400 34px/.9 "Newsreader",serif;min-width:44px}
+  .dayhead .dn{font:400 24px/1.15 "Newsreader",serif;transition:opacity .3s}
+  .dayhead:hover .dn{opacity:.6}
+  .dayhead .dd{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
+  .dayhead.on .dn{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+
+  .row{position:relative;display:grid;grid-template-columns:60px 72px minmax(0,1fr) auto;gap:18px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);background:#fff;transition:background .3s,opacity .35s,transform .35s var(--ease)}
+  body.opened .row{grid-template-columns:52px 56px minmax(0,1fr) auto;gap:14px}
+  .row .t{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .row .ph{aspect-ratio:4/3}
+  .row .open{min-width:0;display:block}
+  .row .n{display:block;font:400 21px/1.2 "Newsreader",serif;transition:opacity .3s}
+  .row .open:hover .n{opacity:.6}
+  .row .x{display:block;margin-top:2px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.opened .row .x{display:none}
+  body.opened .row .n{font-size:18px}
+  .row .acts{display:flex;gap:16px;font-size:13px;opacity:0;transition:opacity .3s}
+  .row:hover .acts,.row:focus-within .acts{opacity:1}
+  body.opened .row .acts{display:none}
+  .row.on{background:var(--paper)}
+  .row.on:before{content:"";position:absolute;left:-14px;top:12px;bottom:12px;border-left:1px solid var(--ink)}
+  .row[draggable=true]{cursor:grab}
+  .row.dragging{opacity:.35}
+  .row.gone{opacity:0;transform:translateX(-24px)}
+  .drop-before{box-shadow:inset 0 1px 0 var(--ink)}
+  .drop-after{box-shadow:inset 0 -1px 0 var(--ink)}
+  .leg{padding:5px 0 5px 78px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+  body.opened .leg{display:none}
+  .add{display:block;width:100%;padding:12px 0 0 78px;font:400 17px "Newsreader",serif;color:var(--muted);transition:color .3s}
+  .add:hover{color:var(--ink)}
+  body.opened .add{padding-left:66px}
+  .empty{padding:14px 0 14px 78px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+
+  /* editing a row in place */
+  .form{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:18px;align-items:center;padding:12px 0;border-bottom:1px solid var(--ink)}
+  .form input{border-bottom:1px solid var(--line);padding:4px 0;transition:border-color .3s}
+  .form input:focus{border-color:var(--ink)}
+  .form .tm{font-size:13px;font-variant-numeric:tabular-nums;width:56px}
+  .form .nm{font:400 20px "Newsreader",serif;width:100%}
+  .form .btns{display:flex;gap:16px;align-items:center;font-size:13px}
+  .ink{background:var(--ink);color:#fff;padding:7px 16px;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+
+  /* details */
+  .dtop{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+  .dtop .nav{display:flex;gap:20px}
+  .dtop button:disabled{opacity:.3;cursor:default}
+  .detail h2{font:400 40px/1.08 "Newsreader",serif;margin-top:14px}
+  .detail .when{margin-top:8px;font-size:14px;color:var(--muted)}
+  .gallery{margin-top:22px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;height:min(46vh,420px)}
+  .gallery .ph{height:100%}.gallery .ph img{filter:none}
+  .gallery .map{height:100%;background:#f4f4f2}
+  .gallery.daymode{grid-template-columns:1fr}
+  .detail .lead{margin-top:22px;max-width:620px;font:400 20px/1.5 "Newsreader",serif;color:var(--soft)}
+  .facts{margin-top:22px;max-width:620px;border-top:1px solid var(--line)}
+  .facts div{display:flex;justify-content:space-between;gap:20px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .facts span:first-child{color:var(--muted)}
+  .detail .note{margin-top:20px;max-width:620px;font:italic 400 18px/1.5 "Newsreader",serif;color:var(--soft)}
+  .strip{margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .strip button{display:block}.strip .ph{aspect-ratio:4/3}.strip b{display:block;margin-top:6px;font:400 15px/1.2 "Newsreader",serif}
+  .strip .ph img{filter:none}
+  .leaflet-tile-pane{filter:grayscale(1) contrast(.55) brightness(1.3)}.leaflet-container{font-family:inherit;background:#f4f4f2}.leaflet-control-attribution{font-size:10px}
+  .pin{width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--ink);display:flex;align-items:center;justify-content:center;font:400 13px "Newsreader",serif}
+  .pin.hot{background:var(--ink);color:#fff}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;font-size:13px;display:flex;gap:22px;opacity:0;pointer-events:none;transition:opacity .35s,transform .5s var(--ease);z-index:3000}
+  .toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  .toast button{color:#fff;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<header class="site"><span class="logo">GAIA</span><nav><span>Plan</span><b>Itineraries</b><span>Saved</span></nav></header>
+
+<div class="wrap">
+  <div class="bar"><button class="quiet">All routes</button><button class="quiet">Save</button></div>
+  <div class="title">
+    <div><p class="eyebrow">Lisbon, December 10 to 12</p><h1>Tiles, River and Light</h1></div>
+    <p class="sum" id="sum"></p>
+  </div>
+  <div class="page">
+    <div class="list" id="list"></div>
+    <section class="detail" id="detail" aria-live="polite"></section>
+  </div>
+</div>
+<div class="toast" id="toast"><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const U = (id, w) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&fit=crop`;
+const days = [
+  { r:'I', d:'Thursday, December 10', name:'The old town', stops:[
+    { t:'09:30', e:'12:00', n:'São Jorge Castle', p:'1585334954347-e50fe83cc6ce', ll:[38.7139,-9.1335], x:'Moorish walls above the old town, with the widest view of the river.', f:'Rated 4.7, €15' },
+    { t:'13:30', e:'16:00', n:'Alfama District Walk', p:'1501927023255-9063be98970c', ll:[38.7119,-9.1300], x:'Narrow lanes, tiled fronts and small squares in the city’s oldest quarter.', f:'Rated 4.8, free', note:'Ask about fado on Thursday night' },
+    { t:'16:30', e:'18:00', n:'Praça do Comércio', p:'1653580978823-2f087049fa04', ll:[38.7077,-9.1366], x:'The great square on the Tagus. Stay for the last of the light.', f:'Rated 4.6, free' } ]},
+  { r:'II', d:'Friday, December 11', name:'Belém, by the river', stops:[
+    { t:'09:00', e:'11:30', n:'Jerónimos Monastery', p:'1592814072894-3be483c61c1c', ll:[38.6979,-9.2068], x:'Carved limestone cloisters from the age of the great voyages.', f:'Rated 4.6, €12' },
+    { t:'12:00', e:'13:30', n:'Belém Tower', p:'1702560030824-02cf6c4761ef', ll:[38.6916,-9.2160], x:'The 16th-century watchtower that once saw every ship leave.', f:'Rated 4.5, €8' },
+    { t:'15:00', e:'16:30', n:'Pastéis de Belém', p:'1670579237809-e48a2397e5c7', ll:[38.6975,-9.2033], x:'Warm custard tarts, made to the same recipe since 1837.', f:'Rated 4.6, €5' } ]},
+  { r:'III', d:'Saturday, December 12', name:'One quiet museum', stops:[
+    { t:'09:30', e:'12:00', n:'Calouste Gulbenkian Museum', p:'', ll:[38.7372,-9.1546], x:'One man’s collection, from Egypt to Lalique, set in a quiet garden.', f:'Rated 4.7, €10' } ]},
+];
+const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0]-a[0])*r, dLo = (b[1]-a[1])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const leg = (a, b) => { if (!a.ll || !b.ll) return ''; const d = km(a.ll, b.ll) * 1.3, walk = Math.round(d / 4.5 * 60);
+  return walk <= 25 ? `${Math.max(walk, 3)} min walk` : `${Math.round(d / 18 * 60) + 6} min by tram`; };
+const pic = (s, w) => s.p ? `<img src="${U(s.p, w)}" alt="" loading="lazy">` : `<span class="none">${s.n}</span>`;
+
+let sel = null;          // {di, si} a stop, or {di} a whole day, or null for the list alone
+let editing = null;      // "di-si" or "add-di"
+let drag = null, lastRemoved = null, toastTimer;
+
+/* ── the list ── */
+const renderList = () => {
+  $('#sum').innerHTML = `${days.length} days<br>${days.reduce((n, d) => n + d.stops.length, 0)} stops`;
+  $('#list').innerHTML = days.map((d, di) => `
+    <section class="day" data-di="${di}">
+      <button class="dayhead ${sel && sel.si == null && sel.di === di ? 'on' : ''}" data-day="${di}">
+        <span class="r">${d.r}</span><span class="dn">${d.name}</span><span class="dd">${d.d}</span>
+      </button>
+      <div class="rows" data-di="${di}">
+        ${d.stops.length ? '' : `<div class="empty">Drop a stop here</div>`}
+        ${d.stops.map((s, si) => {
+          const key = `${di}-${si}`, next = d.stops[si + 1];
+          const row = editing === key ? form(s, key) : `
+          <div class="row ${sel && sel.di === di && sel.si === si ? 'on' : ''}" draggable="true" data-di="${di}" data-si="${si}">
+            <span class="t">${s.t}</span>
+            <button class="ph" data-open="${key}" tabindex="-1" aria-hidden="true">${pic(s, 200)}</button>
+            <button class="open" data-open="${key}"><span class="n">${s.n}</span><span class="x">${s.x}</span></button>
+            <span class="acts"><button class="quiet" data-edit="${key}">Edit</button><button class="quiet" data-remove="${key}">Remove</button></span>
+          </div>`;
+          return row + (next ? `<div class="leg">${leg(s, next)}</div>` : '');
+        }).join('')}
+      </div>
+      ${editing === `add-${di}` ? form({ t:'', n:'' }, `add-${di}`) : `<button class="add" data-add="${di}">Add a stop to Day ${d.r}</button>`}
+    </section>`).join('');
+  const f = $('.form .nm'); if (f) f.focus();
+};
+const form = (s, key) => `
+  <form class="form" data-form="${key}">
+    <input class="tm" name="t" value="${s.t}" placeholder="10:00" aria-label="Start time">
+    <input class="nm" name="n" value="${s.n}" placeholder="A place, a café, a view" aria-label="Place">
+    <span class="btns"><button type="button" class="quiet" data-cancel>Cancel</button><button class="ink">Save</button></span>
+  </form>`;
+
+/* ── details ── */
+let map, layer;
+const renderDetail = () => {
+  document.body.classList.toggle('opened', !!sel);
+  if (!sel) { $('#detail').innerHTML = ''; return; }
+  const d = days[sel.di];
+  if (sel.si == null) {
+    $('#detail').innerHTML = `
+      <div class="dtop"><span class="eyebrow">Day ${d.r}, ${d.d}</span><button class="quiet" data-close>Back to the list</button></div>
+      <h2>${d.name}</h2><p class="when">${d.stops.length} stops${d.stops.length ? `, ${d.stops[0].t} to ${d.stops[d.stops.length - 1].e}` : ''}</p>
+      <div class="gallery daymode"><div class="map" id="dmap"></div></div>
+      <div class="strip">${d.stops.map((s, si) => `<button data-open="${sel.di}-${si}"><div class="ph">${pic(s, 400)}</div><b>${s.n}</b><span class="eyebrow">${s.t}</span></button>`).join('')}</div>`;
+  } else {
+    const s = d.stops[sel.si], prev = d.stops[sel.si - 1], next = d.stops[sel.si + 1];
+    $('#detail').innerHTML = `
+      <div class="dtop"><span class="eyebrow">Day ${d.r}, ${d.d}</span>
+        <span class="nav"><button class="quiet" data-step="-1" ${prev ? '' : 'disabled'}>Previous stop</button><button class="quiet" data-step="1" ${next ? '' : 'disabled'}>Next stop</button><button class="quiet" data-close>Back to the list</button></span></div>
+      <h2>${s.n}</h2><p class="when">${s.t} to ${s.e}</p>
+      <div class="gallery"><div class="ph">${pic(s, 1400)}</div><div class="map" id="dmap"></div></div>
+      <p class="lead">${s.x}</p>
+      <div class="facts"><div><span>Rating and price</span><span>${s.f || ''}</span></div>
+        ${prev ? `<div><span>From ${prev.n}</span><span>${leg(prev, s)}</span></div>` : ''}
+        ${next ? `<div><span>Then ${next.n}</span><span>${leg(s, next)}</span></div>` : ''}</div>
+      ${s.note ? `<p class="note">${s.note}</p>` : ''}`;
+  }
+  drawMap(d);
+};
+const drawMap = d => {
+  if (map) { map.remove(); map = null; }
+  const pts = d.stops.filter(s => s.ll).map(s => s.ll);
+  if (!pts.length) return;
+  map = L.map('dmap', { scrollWheelZoom:false, zoomControl:false, attributionControl:true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
+  if (pts.length > 1) L.polyline(pts, { color:'#8a5a3c', weight:2, opacity:.8 }).addTo(map);
+  d.stops.forEach((s, si) => s.ll && L.marker(s.ll, { icon: L.divIcon({ className:'', iconSize:[26,26], iconAnchor:[13,13],
+    html:`<div class="pin ${sel.si === si ? 'hot' : ''}">${si + 1}</div>` }) }).on('click', () => go({ di: sel.di, si })).addTo(map));
+  setTimeout(() => { map.invalidateSize(); pts.length > 1 ? map.fitBounds(pts, { padding:[40,40] }) : map.setView(pts[0], 15); }, 60);
+};
+const go = s => { sel = s; editing = null; renderList(); renderDetail(); if (s) scrollTo({ top: $('.page').offsetTop - 20, behavior:'smooth' }); };
+
+/* ── editing ── */
+const toast = (text, undo) => {
+  $('#toastText').textContent = text; lastRemoved = undo;
+  $('#toast').classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 5000);
+};
+$('#undo').onclick = () => { if (lastRemoved) { lastRemoved(); lastRemoved = null; renderList(); renderDetail(); } $('#toast').classList.remove('show'); };
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const open = t.closest('[data-open]'); if (open) { const [di, si] = open.dataset.open.split('-').map(Number); go({ di, si }); return; }
+  const day = t.closest('[data-day]'); if (day) { go({ di: +day.dataset.day }); return; }
+  if (t.closest('[data-close]')) { go(null); return; }
+  const step = t.closest('[data-step]'); if (step && !step.disabled) { go({ di: sel.di, si: sel.si + +step.dataset.step }); return; }
+  const ed = t.closest('[data-edit]'); if (ed) { editing = ed.dataset.edit; renderList(); return; }
+  const add = t.closest('[data-add]'); if (add) { editing = `add-${add.dataset.add}`; renderList(); return; }
+  if (t.closest('[data-cancel]')) { editing = null; renderList(); return; }
+  const rm = t.closest('[data-remove]'); if (rm) {
+    const [di, si] = rm.dataset.remove.split('-').map(Number), row = rm.closest('.row'), s = days[di].stops[si];
+    row.classList.add('gone');
+    setTimeout(() => {
+      days[di].stops.splice(si, 1);
+      if (sel && sel.di === di) sel = sel.si == null ? sel : null;
+      renderList(); renderDetail();
+      toast(`Removed ${s.n}`, () => days[di].stops.splice(si, 0, s));
+    }, 320);
+  }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target, key = f.dataset.form, t = f.t.value.trim(), n = f.n.value.trim();
+  if (!n) return;
+  if (key.startsWith('add-')) {
+    const di = +key.slice(4);
+    days[di].stops.push({ t: t || '10:00', e: '', n, p:'', ll:null, x:'Gaia is finding a photo and a few lines about this place.' });
+    days[di].stops.sort((a, b) => a.t.localeCompare(b.t));
+  } else {
+    const [di, si] = key.split('-').map(Number), s = days[di].stops[si];
+    s.t = t || s.t; s.n = n;
+    days[di].stops.sort((a, b) => a.t.localeCompare(b.t));
+  }
+  editing = null; renderList(); renderDetail();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (editing) { editing = null; renderList(); } else if (sel) go(null); }
+});
+
+/* drag a row to move it, even into another day */
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest?.('.row'); if (!r) return;
+  drag = { di: +r.dataset.di, si: +r.dataset.si }; r.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+});
+const clearMarks = () => $$('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+let target = null;
+document.addEventListener('dragover', e => {
+  if (!drag) return;
+  const rows = e.target.closest?.('.rows') || e.target.closest?.('.day')?.querySelector('.rows'); if (!rows) return;
+  e.preventDefault(); clearMarks();
+  const di = +rows.dataset.di, list = [...rows.querySelectorAll('.row')];
+  let idx = list.length;
+  for (let i = 0; i < list.length; i++) { const b = list[i].getBoundingClientRect(); if (e.clientY < b.top + b.height / 2) { idx = i; break; } }
+  if (list.length) idx < list.length ? list[idx].classList.add('drop-before') : list[list.length - 1].classList.add('drop-after');
+  target = { di, si: idx };
+});
+document.addEventListener('drop', e => {
+  if (!drag || !target) return; e.preventDefault();
+  const [s] = days[drag.di].stops.splice(drag.si, 1);
+  let si = target.si; if (target.di === drag.di && drag.si < si) si--;
+  days[target.di].stops.splice(si, 0, s);
+  // keep the day's clock in order: the moved stop takes the slot it was dropped into
+  const st = days[target.di].stops, times = st.map(x => x.t).sort();
+  st.forEach((x, i) => { x.t = times[i]; });
+  sel = null; drag = target = null; renderList(); renderDetail();
+});
+document.addEventListener('dragend', () => { drag = target = null; clearMarks(); $$('.dragging').forEach(r => r.classList.remove('dragging')); });
+
+renderList(); renderDetail();
+})();
+</script>
+</body>
+</html>

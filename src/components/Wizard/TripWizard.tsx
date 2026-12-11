@@ -36,6 +36,8 @@ interface TripWizardProps {
   onDestinationPhoto?: (photo: DestinationPhoto) => void;
   /** Step 1 finished with a typed city: find a photo for it now */
   onDestinationConfirmed?: (destination: string) => void;
+  /** The visible step changed (the first step has the opening mosaics behind it) */
+  onStepChange?: (step: number) => void;
 }
 
 export interface DestinationPhoto {
@@ -44,6 +46,19 @@ export interface DestinationPhoto {
   photographerName: string;
   photographerUrl: string;
 }
+
+/** One line for each place in the gallery, shown under it on hover */
+const PLACE_NOTES: Record<string, string> = {
+  kyoto: "Where moss keeps the hours, and maples burn slowly.",
+  "mount-fuji": "A mountain the clouds keep returning to, snow on its shoulders.",
+  lisbon: "A city that climbs toward the light, then lingers by the river.",
+  dolomites: "Stone that turns rose at dusk, and silence above the clouds.",
+  barcelona: "The sea at the end of every street, and nights that begin late.",
+  paris: "Rain on the zinc roofs, and a bridge for every mood.",
+  beijing: "Red walls, grey hutongs, and the hush of a winter morning.",
+  guilin: "Green peaks folded into mist, a river that takes its time.",
+  marrakech: "Saffron on the air, the Atlas waiting in the haze.",
+};
 
 const STEP_COUNT = 4;
 const SLIDE_MS = 550;
@@ -118,7 +133,7 @@ const Question: React.FC<{ title: React.ReactNode; hint?: string }> = ({ title, 
 
 const TripWizard: React.FC<TripWizardProps> = ({
   preferences, onPreferenceChange, note, onNoteChange, onGenerate, isLoading,
-  onDestinationPhoto, onDestinationConfirmed,
+  onDestinationPhoto, onDestinationConfirmed, onStepChange,
 }) => {
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
@@ -159,6 +174,25 @@ const TripWizard: React.FC<TripWizardProps> = ({
     });
   }, [gallery]);
 
+  useEffect(() => { onStepChange?.(step); }, [step, onStepChange]);
+
+  // "Or choose a place" belongs to the opening view: it fades out as soon as the page
+  // starts to scroll, so it is never left hanging above the places
+  const moreRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    const sc = el?.closest<HTMLElement>(".overflow-y-auto");
+    if (!el || !sc) return;
+    const update = () => {
+      const k = Math.max(0, 1 - sc.scrollTop / (innerHeight * 0.18));
+      el.style.opacity = k < 1 ? String(k * 0.6) : "";   // at rest the link keeps its own quiet opacity (and hover)
+      el.style.pointerEvents = k > 0.1 ? "" : "none";
+    };
+    update();
+    sc.addEventListener("scroll", update, { passive: true });
+    return () => sc.removeEventListener("scroll", update);
+  }, []);
+
   // After a slide: focus the step's first field or its selected option
   useEffect(() => {
     const t = setTimeout(() => {
@@ -198,6 +232,10 @@ const TripWizard: React.FC<TripWizardProps> = ({
       setError(p.travelStartDate ? "Pick an end date" : "Pick your travel dates");
       return;
     }
+    if (step === 2 && !p.travelers) {
+      setError("Choose who’s travelling");
+      return;
+    }
     if (step === 0) onDestinationConfirmed?.(p.destination);
     goTo(step + 1);
   };
@@ -228,7 +266,7 @@ const TripWizard: React.FC<TripWizardProps> = ({
   return (
     <div className="w-full max-w-[1200px] mx-auto flex flex-col items-center">
       {/* Step counter and earlier answers */}
-      <p className="eyebrow text-center px-5">
+      <p className={`eyebrow text-center px-5 ${step === 0 ? "hidden" : ""}`}>
         Step {step + 1} of {STEP_COUNT}
         {crumbs.map((c) => (
           <React.Fragment key={c.step}>
@@ -247,7 +285,7 @@ const TripWizard: React.FC<TripWizardProps> = ({
       {/* Sliding steps. The viewport takes the current step's height (not the
           tallest step's), so short steps don't push the actions off screen. */}
       <div
-        className="w-full overflow-hidden mt-4 transition-[height] ease-editorial"
+        className={`w-full overflow-hidden transition-[height] ease-editorial ${step === 0 ? "" : "mt-4"}`}
         style={{ height: stepHeight, transitionDuration: `${SLIDE_MS}ms` }}
       >
         <div
@@ -256,9 +294,11 @@ const TripWizard: React.FC<TripWizardProps> = ({
         >
           {/* 1 · Destination and photo gallery */}
           <section {...stepProps(0)}>
+            {/* The question fills the first view, between the goddesses; the places follow on scroll */}
+            <div className="relative flex flex-col items-center justify-center min-h-[calc(100vh-72px-48px)] lg:min-h-[max(560px,calc(100vh-72px-48px))]">
             <Question title={<>Where will<br />you wander?</>} />
             <div
-              className="max-w-[440px] mx-auto mt-6"
+              className="w-full max-w-[440px] lg:max-w-[min(400px,28vw)] mx-auto mt-6"
               onKeyDown={(e) => {
                 // The autocomplete keeps Enter while its list is open; otherwise Enter advances
                 if (e.key === "Enter" && !e.defaultPrevented) next();
@@ -271,11 +311,24 @@ const TripWizard: React.FC<TripWizardProps> = ({
                 value={p.destination}
                 onChange={(v) => onPreferenceChange("destination", v)}
                 placeholder="Name a city, or choose one below…"
-                inputClassName="font-display text-[26px] text-center"
+                inputClassName="font-display text-[26px] text-center focus:placeholder:text-transparent"
               />
             </div>
+            <p className="text-[13px] text-red-700 min-h-[20px] mt-3" role="alert">{step === 0 ? error : ""}</p>
+            <button type="button" onClick={next} className="btn-ink mt-3">Next</button>
+            <button
+              ref={moreRef}
+              type="button"
+              onClick={(e) => { e.currentTarget.blur(); document.getElementById("wizard-places")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+              className="absolute bottom-6 left-1/2 -translate-x-1/2 link-quiet text-[13px] outline-none focus-visible:underline underline-offset-4"
+            >
+              Or choose a place
+            </button>
+            </div>
 
-            <div className="group/gal mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            <h2 id="wizard-places" className="font-display text-[30px] mt-[16vh] scroll-mt-10">Places to begin</h2>
+
+            <div className="group/gal mt-8 mb-16 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               {gallery.length === 0 &&
                 Array.from({ length: GALLERY_SIZE }).map((_, i) => (
                   <div key={i} aria-hidden="true">
@@ -313,11 +366,14 @@ const TripWizard: React.FC<TripWizardProps> = ({
                           width={480}
                           height={640}
                           fetchPriority="high"
-                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-editorial group-hover/city:scale-[1.04]"
+                          className="absolute inset-0 w-full h-full object-cover transition-[transform,filter] duration-[1600ms,700ms] ease-editorial [filter:grayscale(1)_sepia(.22)_contrast(.88)_brightness(1.08)] group-hover/city:[filter:none] group-focus-within/city:[filter:none] group-hover/city:scale-[1.03]"
                         />
                       </span>
                       <span className="block mt-3 font-display text-lg uppercase tracking-[0.02em]">{place.city}</span>
                       <span className="block eyebrow mt-0.5">{place.country}</span>
+                      <span className="block mt-2 min-h-[4.1em] font-display italic text-[15px] leading-[1.35] text-ink-soft opacity-0 translate-y-1 transition-[opacity,transform] duration-[600ms] ease-editorial group-hover/city:opacity-100 group-hover/city:translate-y-0 group-focus-within/city:opacity-100 group-focus-within/city:translate-y-0">
+                        {PLACE_NOTES[place.slug]}
+                      </span>
                     </button>
                     <UnsplashCredit
                       photographerName={photo.photographerName}
@@ -414,7 +470,7 @@ const TripWizard: React.FC<TripWizardProps> = ({
                   );
                 })}
               </div>
-              <p className="mt-6 text-[13px] text-ink-muted">Pick one to continue.</p>
+              {!p.travelers && <p className="mt-6 text-[13px] text-ink-muted">Pick one to continue.</p>}
             </div>
           </section>
 
@@ -509,7 +565,7 @@ const TripWizard: React.FC<TripWizardProps> = ({
       </div>
 
       {/* Actions: pinned to the bottom of the view, so Next never needs a scroll */}
-      <div className="sticky bottom-0 z-10 w-full mt-6 pt-4 pb-5 bg-white flex flex-col items-center px-5">
+      <div className={`sticky bottom-0 z-10 w-full mt-6 pt-4 pb-5 bg-white flex-col items-center px-5 ${step === 0 ? "hidden" : "flex"}`}>
         <p className="text-[13px] text-red-700 min-h-[20px] mb-2 empty:mb-0 empty:min-h-0" role="alert">{error}</p>
         <div className="flex items-center gap-7">
           {step > 0 && (
@@ -517,7 +573,9 @@ const TripWizard: React.FC<TripWizardProps> = ({
               Back
             </button>
           )}
-          {step < 2 && (
+          {/* Travellers: picking one moves on by itself; Next appears once a choice
+              exists (e.g. coming back to this step) */}
+          {(step < 2 || (step === 2 && p.travelers)) && (
             <button type="button" onClick={next} className="btn-ink">
               Next
             </button>

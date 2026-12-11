@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route page, three options</title>
+<!-- Design mockup only (not used by the app). Desktop. Stops and times come from a generated
+     Lisbon trip; photos are stand-ins and walking times are estimates. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--line:#e8e8e8;--dim:#f2f0ec;--sand:#e9e2d4;--sand2:#f3eee4;--field:#e6e0d8;--terra:#a65a3a;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scrollbar-width:none}::-webkit-scrollbar{display:none}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,.s{font-family:"Newsreader",Georgia,serif;font-weight:400;letter-spacing:-.01em}
+  button{font:inherit;color:inherit;background:none;border:0;text-align:left;cursor:pointer}
+  button:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+  img{display:block;width:100%;height:100%;object-fit:cover}
+  .m{color:var(--muted);font-size:13px}.t{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .loz{display:inline-block;width:8px;height:8px;transform:rotate(45deg);border:1px solid currentColor}
+  .loz.f{background:currentColor}
+  .top{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .top .logo{font:400 22px "Newsreader",serif}.top div{display:flex;gap:28px;font-size:13px;color:var(--muted)}.top b{font-weight:400;color:var(--ink)}
+  .bar{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}.bar span:last-child{display:flex;gap:9px;align-items:center}
+  .ph{overflow:hidden;background:var(--dim)}
+  .ph img{transition:transform 1.1s var(--ease)}.ph:hover img{transform:scale(1.04)}
+  .none{display:flex;align-items:center;justify-content:center;height:100%;background:var(--sand2);font:400 24px "Newsreader",serif;color:var(--soft);padding:16px;text-align:center}
+  .version{display:none}.version.on{display:block}
+
+  /* map */
+  .leaflet-tile-pane{filter:grayscale(1) contrast(.6) brightness(1.28)}
+  .map{height:100%;width:100%;background:var(--dim);z-index:0}
+  .pin{display:flex;align-items:center;justify-content:center;width:26px!important;height:26px!important;margin:-13px 0 0 -13px!important;background:#fff;border:1px solid var(--ink);font:500 13px "Inter Tight";transition:background .3s}
+  .pin.on{background:var(--terra);border-color:var(--terra);color:#fff}
+  .leaflet-container{font-family:inherit}.leaflet-control-attribution{font-size:10px}
+
+  /* A · contents page */
+  .a1{display:grid;grid-template-columns:1fr 1fr;height:calc(100vh - 72px);min-height:700px}
+  .a1 .cover{position:relative;overflow:hidden;background:var(--dim)}
+  .a1 .cover img{position:absolute;inset:0;opacity:0;transition:opacity .7s var(--ease)}.a1 .cover img.on{opacity:1}
+  .a1 .words{background:var(--field);padding:26px 64px 32px;display:flex;flex-direction:column}
+  .a1 h1{font-size:54px;line-height:1;text-transform:uppercase;margin-top:36px;letter-spacing:-.015em}
+  .a1 .sub{font-size:20px;color:var(--soft);margin-top:12px}
+  .toc{margin-top:auto}
+  .toc section{display:grid;grid-template-columns:64px 1fr;padding:13px 0 11px;border-top:1px solid rgba(17,17,17,.85)}
+  .toc .r{font-size:36px;line-height:1}
+  .toc .d{font-size:14px;color:var(--soft);margin-bottom:5px;display:block}
+  .toc .st{display:grid;grid-template-columns:64px 1fr;width:calc(100% + 16px);margin-left:-8px;padding:3px 8px;align-items:baseline;transition:background .3s}
+  .toc .st:hover{background:rgba(255,255,255,.5)}.toc .st .s{font-size:19px}.toc .t{color:#57534c}
+  .a2{display:grid;grid-template-columns:1fr 1fr;gap:56px;padding:0 48px 96px}
+  .a2 .mapcol>div{position:sticky;top:24px;height:calc(100vh - 48px);margin-top:72px}
+  .aday{padding-top:72px;scroll-margin-top:0}
+  .aday header{display:flex;align-items:baseline;gap:20px;border-bottom:1px solid var(--ink);padding-bottom:14px}
+  .aday header .r{font-size:56px;line-height:.9}.aday header h2{font-size:26px}.aday header .m{margin-left:auto}
+  .arow{display:grid;grid-template-columns:64px 1fr 168px;gap:16px;padding:22px 0;width:100%;align-items:start}
+  .arow h3{font-size:25px;line-height:1.15}.arow p{color:var(--soft);margin-top:7px;max-width:320px}
+  .arow .ph{height:118px}
+  .walk{padding:9px 0 9px 80px;font-size:13px;color:var(--terra);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+
+  /* B · one day, one screen */
+  .b{height:100vh;min-height:700px;display:none;grid-template-rows:72px 62px 1fr}
+  .version.on.b{display:grid}
+  .tabs{display:flex;align-items:stretch;gap:36px;padding:0 48px;border-bottom:1px solid var(--ink)}
+  .tabs button{font:400 19px "Newsreader",serif;color:var(--muted);display:flex;align-items:center;gap:9px;transition:color .3s}
+  .tabs button:hover,.tabs button.on{color:var(--ink)}.tabs button .loz{display:none}.tabs button.on .loz{display:inline-block}
+  .tabs .name{margin-left:auto;align-self:center;font-size:14px;color:var(--soft)}
+  .bday{display:grid;grid-template-columns:minmax(290px,27%) 1fr minmax(300px,29%);min-height:0}
+  .blist{padding:32px 24px 28px 48px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+  .blist h2{font-size:34px;line-height:1.05;margin-bottom:4px}
+  .blist .stops{margin-top:26px}
+  .bst{display:grid;grid-template-columns:54px 1fr;width:100%;padding:14px 12px;margin-left:-12px;align-items:baseline;transition:background .3s}
+  .bst:hover{background:#faf8f4}.bst.on{background:var(--sand)}.bst .s{font-size:22px;line-height:1.15}.bst.on .t{color:var(--soft)}
+  .bwalk{padding:6px 0 6px 54px;font-size:13px;color:var(--terra)}
+  .blist .next{margin-top:auto;padding-top:20px;font:400 18px "Newsreader",serif;color:var(--muted);transition:color .3s}.blist .next:hover{color:var(--ink)}
+  .bstage{display:grid;grid-template-rows:1fr auto;min-height:0}
+  .bstage .ph{min-height:0}
+  .btext{padding:24px 28px 28px;display:grid;grid-template-columns:1fr auto;gap:6px 24px;min-height:152px;align-content:start}
+  .btext h3{font-size:32px;line-height:1.1}.btext p{grid-column:1/-1;font-size:15px;color:var(--soft);max-width:560px}
+  .bwhole{grid-column:1/-1;display:grid;min-height:0}
+  .bwhole .col{display:flex;flex-direction:column;min-height:0;width:100%}
+  .bwhole .col+.col{border-left:1px solid #fff}
+  .bwhole .ph{flex:1;min-height:0;width:100%}.bwhole .txt{padding:22px 24px 30px;height:228px}.bwhole .col:first-child .txt{padding-left:48px}
+  .bwhole h2{font-size:26px;margin-bottom:10px}.bwhole .ln{display:grid;grid-template-columns:54px 1fr;align-items:baseline;padding:4px 0}.bwhole .ln .s{font-size:19px}
+
+  /* C · story with a spine */
+  .chead{padding:26px 48px 0}
+  .chead .row{display:grid;grid-template-columns:1fr auto;align-items:end;margin:40px 0 30px}
+  .chead h1{font-size:72px;line-height:.98;text-transform:uppercase;letter-spacing:-.015em}.chead .s.sub{font-size:21px;color:var(--soft);text-align:right}
+  .chead .ph{height:46vh}
+  .c2{display:grid;grid-template-columns:210px minmax(0,1fr) 320px;gap:56px;padding:64px 48px 120px}
+  .spine{position:sticky;top:32px;align-self:start}
+  .spine .d{font:400 17px "Newsreader",serif;display:block;padding:0 0 5px}.spine div+div{margin-top:24px}
+  .spine button.st{display:flex;align-items:center;gap:10px;padding:5px 0;color:var(--muted);transition:color .3s;font-size:14px}
+  .spine button.st .loz{visibility:hidden;width:7px;height:7px;flex:none;margin-left:2px}
+  .spine button.st:hover,.spine button.st.on{color:var(--ink)}.spine button.st.on .loz{visibility:visible}
+  .cmap{position:sticky;top:32px;height:min(440px,60vh);align-self:start}.cmap .m{padding-top:10px}
+  .cday{display:flex;align-items:baseline;gap:20px;border-bottom:1px solid var(--ink);padding-bottom:14px;margin-bottom:34px}
+  .cday .r{font-size:64px;line-height:.85}.cday h2{font-size:28px}
+  .entry+.cday,.cgap{margin-top:96px}
+  .entry{scroll-margin-top:32px}
+  .entry .ph{aspect-ratio:3/2}
+  .entry .h{display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin-top:18px}
+  .entry h3{font-size:36px;line-height:1.1}.entry p{font:400 19px/1.5 "Newsreader",serif;color:var(--soft);margin-top:10px;max-width:540px}
+  .entry .f{font-size:14px;color:var(--muted);margin-top:12px}
+  .cwalk{display:flex;align-items:center;gap:16px;margin:34px 0;color:var(--terra);font-size:14px}.cwalk::after{content:"";height:1px;background:var(--line);flex:1}
+
+  /* review bar, not part of the design */
+  .review{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:1000;background:#111;color:#bbb;display:flex;padding:4px;font-size:13px;white-space:nowrap}
+  .review button{padding:8px 16px}.review button.on{background:#fff;color:#111}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="root"></main>
+<nav class="review" aria-label="Choose a version">
+  <button data-v="a">A 目录页</button><button data-v="b">B 一天一屏</button><button data-v="c">C 图文长卷</button>
+</nav>
+<script>
+const U = (id, w) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&fit=crop`;
+const COVER = '1608208291890-dcaf52dc98e1';
+const TRIP = [
+  { r:'I', d:'Thursday, December 10', short:'Thu 10', stops:[
+    { t:'09:30', e:'12:00', n:'São Jorge Castle', p:'1585334954347-e50fe83cc6ce', ll:[38.7139,-9.1335], x:'Moorish walls above the old town, with the widest view of the river.', walk:'6 min walk' },
+    { t:'13:30', e:'16:00', n:'Alfama District Walk', p:'1501927023255-9063be98970c', ll:[38.7119,-9.1300], x:'Narrow lanes, tiled fronts and small squares in the city’s oldest quarter.', walk:'12 min walk' },
+    { t:'16:30', e:'18:00', n:'Praça do Comércio', p:'1653580978823-2f087049fa04', ll:[38.7077,-9.1366], x:'The great square on the Tagus. Stay for the last of the light.' } ]},
+  { r:'II', d:'Friday, December 11', short:'Fri 11', stops:[
+    { t:'09:00', e:'11:30', n:'Jerónimos Monastery', p:'1592814072894-3be483c61c1c', ll:[38.6979,-9.2068], x:'Carved limestone cloisters from the age of the great voyages.', walk:'15 min walk' },
+    { t:'12:00', e:'13:30', n:'Belém Tower', p:'1702560030824-02cf6c4761ef', ll:[38.6916,-9.2160], x:'The 16th-century watchtower that once saw every ship leave.', walk:'17 min walk' },
+    { t:'15:00', e:'16:30', n:'Pastéis de Belém', p:'1670579237809-e48a2397e5c7', ll:[38.6975,-9.2033], x:'Warm custard tarts, made to the same recipe since 1837.' } ]},
+  { r:'III', d:'Saturday, December 12', short:'Sat 12', stops:[
+    { t:'09:30', e:'12:00', n:'Calouste Gulbenkian Museum', p:null, ll:[38.7372,-9.1546], x:'One man’s collection, from Egypt to Lalique, set in a quiet garden.' } ]},
+];
+const ALL = TRIP.flatMap((d, di) => d.stops.map((s, si) => ({ ...s, di, si })));
+const count = n => `${n} ${n === 1 ? 'stop' : 'stops'}`;
+const pic = (s, w) => s.p ? `<img src="${U(s.p, w)}" alt="${s.n}">` : `<span class="none">${s.n}</span>`;
+const siteTop = `<header class="top"><span class="logo">GAIA</span><div><span>Plan</span><b>Itineraries</b><span>Saved</span><span>Log in</span></div></header>`;
+const bar = `<div class="bar"><span>All routes</span><span><i class="loz"></i>Save</span></div>`;
+
+document.getElementById('root').innerHTML = `
+<div class="version" id="va">${siteTop}
+  <section class="a1">
+    <div class="cover"><img class="on" data-cover src="${U(COVER,1600)}" alt="">${ALL.map((s,i)=>s.p?`<img data-i="${i}" src="${U(s.p,1400)}" alt="">`:'').join('')}</div>
+    <div class="words">${bar}
+      <h1>Heart of<br>the capital</h1><p class="s sub">Lisbon, December 10 to 12</p>
+      <div class="toc">${TRIP.map((d,di)=>`<section><span class="s r">${d.r}</span><div><span class="d">${d.d}</span>${d.stops.map((s,si)=>`<button class="st" data-go="a-${di}-${si}" data-i="${ALL.findIndex(x=>x.di===di&&x.si===si)}"><span class="t">${s.t}</span><span class="s">${s.n}</span></button>`).join('')}</div></section>`).join('')}</div>
+    </div>
+  </section>
+  <div class="a2"><div>${TRIP.map((d,di)=>`<section class="aday" data-day="${di}"><header><span class="s r">${d.r}</span><h2>${d.d}</h2><span class="m">${count(d.stops.length)}</span></header>
+    ${d.stops.map((s,si)=>`<article class="arow" id="a-${di}-${si}"><span class="t" style="padding-top:8px">${s.t}</span><div><h3>${s.n}</h3><p>${s.x}</p></div><div class="ph">${pic(s,500)}</div></article>${s.walk?`<p class="walk">${s.walk}</p>`:''}`).join('')}</section>`).join('')}</div>
+    <div class="mapcol"><div><div class="map" id="map-a"></div></div></div></div>
+</div>
+<div class="version b" id="vb">${siteTop}
+  <nav class="tabs" id="btabs"></nav><div class="bday" id="bday"></div>
+</div>
+<div class="version" id="vc">${siteTop}
+  <div class="chead">${bar}<div class="row"><h1>Heart of<br>the capital</h1><p class="s sub">Lisbon, December 10 to 12<br>3 days, 7 stops</p></div><div class="ph"><img src="${U(COVER,2000)}" alt=""></div></div>
+  <div class="c2">
+    <nav class="spine" aria-label="Trip">${TRIP.map((d,di)=>`<div><span class="d">${d.r}, ${d.short}</span>${d.stops.map((s,si)=>`<button class="st" data-go="c-${di}-${si}"><i class="loz f"></i>${s.n}</button>`).join('')}</div>`).join('')}</nav>
+    <div>${TRIP.map((d,di)=>`<header class="cday ${di?'cgap':''}"><span class="s r">${d.r}</span><h2>${d.d}</h2></header>${d.stops.map((s,si)=>`<article class="entry" id="c-${di}-${si}"><div class="ph">${pic(s,1200)}</div><div class="h"><h3>${s.n}</h3><span class="t">${s.t} to ${s.e}</span></div><p>${s.x}</p></article>${s.walk?`<div class="cwalk">${s.walk} to ${d.stops[si+1].n}</div>`:''}`).join('')}`).join('')}</div>
+    <aside class="cmap"><div class="map" id="map-c"></div><p class="m" id="cmap-l"></p></aside>
+  </div>
+</div>`;
+
+// ── maps ──
+const maps = {};
+function drawMap(id, di, on) {                      // di null = whole trip
+  const el = document.getElementById(id); if (!el || !window.L) return;
+  let m = maps[id];
+  if (!m || m.el !== el) {
+    if (m) m.map.remove();
+    const map = L.map(el, { zoomControl:false, scrollWheelZoom:false, zoomSnap:.25 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap contributors', maxZoom:19 }).addTo(map);
+    m = maps[id] = { el, map, layer:L.layerGroup().addTo(map), di:undefined };
+  }
+  m.map.invalidateSize();
+  m.layer.clearLayers();
+  const stops = di == null ? ALL : TRIP[di].stops;
+  if (di != null) L.polyline(stops.map(s=>s.ll), { color:'#a65a3a', weight:2 }).addTo(m.layer);
+  stops.forEach((s,i)=>L.marker(s.ll,{ title:s.n, icon:L.divIcon({ className:'pin'+(i===on?' on':''), html: di==null?TRIP[s.di].r:i+1 }) }).addTo(m.layer)
+    .on('click',()=>{ if (id==='map-b') { B.stop=i; renderB(); } else document.getElementById(`${id==='map-a'?'a':'c'}-${di??s.di}-${di==null?s.si:i}`).scrollIntoView({behavior:'smooth',block:'center'}); }));
+  if (m.di !== di) { m.map.fitBounds(L.latLngBounds(stops.map(s=>s.ll)).pad(.25), { maxZoom:15, animate:false }); m.di = di; }
+}
+
+// ── B ──
+const B = { day:0, stop:0 };                         // day null = whole trip
+function renderB() {
+  const tabs = document.getElementById('btabs'), box = document.getElementById('bday');
+  tabs.innerHTML = [`<button data-d="" class="${B.day==null?'on':''}"><i class="loz f"></i>Whole trip</button>`, ...TRIP.map((d,i)=>`<button data-d="${i}" class="${B.day===i?'on':''}"><i class="loz f"></i>${d.r}, ${d.short}</button>`)].join('') + `<span class="name">Heart of the capital, Lisbon</span>`;
+  if (B.day == null) {
+    box.innerHTML = `<div class="bwhole" style="grid-template-columns:repeat(${TRIP.length},1fr)">${TRIP.map((d,i)=>`<button class="col" data-d="${i}"><div class="ph">${pic(d.stops[Math.min(1,d.stops.length-1)],900)}</div><div class="txt"><h2>${d.r}, ${d.short}</h2>${d.stops.map(s=>`<div class="ln"><span class="t">${s.t}</span><span class="s">${s.n}</span></div>`).join('')}</div></button>`).join('')}</div>`;
+    return;
+  }
+  const d = TRIP[B.day], s = d.stops[B.stop], nx = TRIP[B.day+1];
+  box.innerHTML = `<div class="blist"><h2>${d.d.replace(', ', ',<br>')}</h2><p class="m">${count(d.stops.length)}</p><div class="stops">${d.stops.map((x,i)=>`<button class="bst ${i===B.stop?'on':''}" data-s="${i}"><span class="t">${x.t}</span><span class="s">${x.n}</span></button>${x.walk?`<p class="bwalk">${x.walk}</p>`:''}`).join('')}</div>
+    <button class="next" data-d="${nx?B.day+1:''}">${nx?`Next day: ${nx.short}`:'Back to the whole trip'}</button></div>
+    <div class="bstage"><div class="ph">${pic(s,1400)}</div><div class="btext"><h3>${s.n}</h3><span class="t" style="padding-top:14px">${s.t} to ${s.e}</span><p>${s.x}</p></div></div>
+    <div class="map" id="map-b"></div>`;
+  drawMap('map-b', B.day, B.stop);
+}
+document.getElementById('vb').addEventListener('click', e => {
+  const d = e.target.closest('[data-d]'), s = e.target.closest('[data-s]');
+  if (d) { B.day = d.dataset.d === '' ? null : +d.dataset.d; B.stop = 0; renderB(); }
+  else if (s) { B.stop = +s.dataset.s; renderB(); }
+});
+
+// ── A: a stop's photo takes the cover while you point at it ──
+const cover = i => document.querySelectorAll('#va .cover img').forEach(im => im.classList.toggle('on', i == null ? 'cover' in im.dataset : im.dataset.i === String(i)));
+document.querySelectorAll('.toc .st').forEach(b => {
+  const show = () => cover(ALL[b.dataset.i].p ? b.dataset.i : null);
+  b.addEventListener('mouseenter', show); b.addEventListener('focus', show);
+  b.addEventListener('mouseleave', () => cover(null)); b.addEventListener('blur', () => cover(null));
+});
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.go).scrollIntoView({ behavior:'smooth', block: b.dataset.go[0]==='a' ? 'center' : 'start' })));
+
+// ── scroll: the map follows what you are reading ──
+let last = '';
+function follow() {
+  if (cur === 'b') return;
+  const rows = [...document.querySelectorAll(cur === 'a' ? '.arow' : '.entry')];
+  let on = null; rows.forEach(r => { if (r.getBoundingClientRect().top < innerHeight * .55) on = r; });
+  const [, di, si] = on ? on.id.split('-').map(Number) : [0, null, -1];
+  const key = cur + di + si; if (key === last) return; last = key;
+  drawMap('map-' + cur, di, si);
+  if (cur === 'c') {
+    document.querySelectorAll('.spine .st').forEach(b => b.classList.toggle('on', !!on && b.dataset.go === on.id));
+    document.getElementById('cmap-l').textContent = di == null ? 'Whole trip, 7 stops' : `${TRIP[di].d}, ${count(TRIP[di].stops.length)}`;
+  }
+}
+addEventListener('scroll', follow, { passive:true });
+
+// ── version switch ──
+let cur = 'a';
+function show(v) {
+  cur = v; last = '';
+  ['a','b','c'].forEach(x => document.getElementById('v'+x).classList.toggle('on', x === v));
+  document.querySelectorAll('.review button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  history.replaceState(null, '', '#' + v); scrollTo(0, 0);
+  if (v === 'b') renderB(); else follow();
+}
+document.querySelectorAll('.review button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+show(['a','b','c'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'a');
+</script>
+</body>
+</html>

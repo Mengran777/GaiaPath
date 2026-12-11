@@ -273,3 +273,81 @@ label {
   --fade-bottom: 48px;
 }
 
+
+/* ── The opening screen's mosaics (components/Home/HomeMosaic) ──
+   Columns at the screen edges, faded toward the centre and downward, kept pale;
+   the goddesses in front of them, cut at the same height and faded at the foot. */
+.home-mosaic {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 100vh;
+  min-height: 680px;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.home-mosaic .hm-frame {
+  position: absolute;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.home-mosaic .hm-col {
+  top: 0;
+  width: 380px;
+  height: 100%;
+  opacity: 0.55;
+}
+.home-mosaic .hm-col-l {
+  left: calc(8vh - 190px);
+  -webkit-mask-image: linear-gradient(to right, #000 48%, transparent 82%), linear-gradient(to bottom, #000 50%, transparent 90%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, #000 48%, transparent 82%), linear-gradient(to bottom, #000 50%, transparent 90%);
+  mask-composite: intersect;
+}
+.home-mosaic .hm-col-r {
+  right: calc(8vh - 190px);
+  -webkit-mask-image: linear-gradient(to left, #000 48%, transparent 82%), linear-gradient(to bottom, #000 50%, transparent 90%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to left, #000 48%, transparent 82%), linear-gradient(to bottom, #000 50%, transparent 90%);
+  mask-composite: intersect;
+}
+.home-mosaic .hm-goddess {
+  top: 72px;
+  width: 34vw;
+  z-index: 1;
+  transition: opacity 0.9s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.home-mosaic .hm-athena {
+  left: 1vw;
+  height: calc(96vh - 72px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 98%);
+}
+.home-mosaic .hm-nike {
+  right: 1vw;
+  height: calc(84vh - 72px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
+/* while a destination is being written, the goddesses step back */
+.home-mosaic.hm-writing .hm-goddess {
+  opacity: 0.5;
+}
+
+/* ── Itinerary: sections arriving as the page scrolls ─────────────────────────
+   The photo is uncovered upward, the small map and the words rise in order
+   (ItineraryPanel adds .in when a section comes into view). */
+.rv .rv-photo { clip-path: inset(100% 0 0 0); transition: clip-path 1.2s cubic-bezier(0.25, 1, 0.5, 1); }
+.rv .rv-map { opacity: 0; transform: translateY(24px); transition: opacity 1s 0.15s cubic-bezier(0.25, 1, 0.5, 1), transform 1.2s 0.15s cubic-bezier(0.25, 1, 0.5, 1); }
+.rv [data-r] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.9s cubic-bezier(0.25, 1, 0.5, 1), transform 1s cubic-bezier(0.25, 1, 0.5, 1);
+  transition-delay: calc(0.25s + var(--r, 0) * 0.08s);
+}
+.rv.in .rv-photo { clip-path: inset(0 0 0 0); }
+.rv.in .rv-map, .rv.in [data-r] { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rv .rv-photo, .rv .rv-map, .rv [data-r] { clip-path: none; opacity: 1; transform: none; transition: none; }
+}

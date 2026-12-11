@@ -36,7 +36,14 @@ interface MapViewProps {
   summary?: { title: string; detail?: string } | null;
   /** Marker clicked: the page opens that stop in the list (instead of a popup) */
   onMarkerClick?: (location: Location) => void;
+  /** The stop being read: marked in terracotta with its name, without moving the map */
+  activeLocation?: Location | null;
+  /** Itinerary page: plain marks, no shop or transit labels, zoom buttons only */
+  quiet?: boolean;
 }
+
+const sameStop = (a: Location | null | undefined, b: Location) =>
+  !!a && a.latitude === b.latitude && a.longitude === b.longitude && a.name === b.name;
 
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
@@ -48,6 +55,8 @@ const MapView: React.FC<MapViewProps> = ({
   numbered = false,
   summary = null,
   onMarkerClick,
+  activeLocation = null,
+  quiet = false,
 }) => {
 
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -110,7 +119,7 @@ const MapView: React.FC<MapViewProps> = ({
 
       if (!bounds.isEmpty()) {
         mapRef.current.fitBounds(bounds, {
-          padding: { top: 50, bottom: 50, left: 50, right: 50 },
+          padding: quiet ? { top: 80, bottom: 50, left: 90, right: 90 } : { top: 50, bottom: 50, left: 50, right: 50 },
           duration: 1000,
         });
       }
@@ -123,12 +132,22 @@ const MapView: React.FC<MapViewProps> = ({
       });
       setSelectedLocation(null); // Close any open popup
     }
-  }, [locations, highlightedLocation]); // Depend on highlightedLocation to manage when this runs
+  }, [locations, highlightedLocation, quiet]); // Depend on highlightedLocation to manage when this runs
 
   // Callback for when the map loads
   const onMapLoad = useCallback(
     (event: mapboxgl.MapboxEvent) => {
       mapRef.current = event.target as mapboxgl.Map;
+
+      // Quiet map: hide shop, transit and road-name labels; keep place names
+      if (quiet) {
+        const map = mapRef.current;
+        for (const layer of map.getStyle()?.layers ?? []) {
+          if (layer.type === "symbol" && /poi|transit|road-label|road-number|road-exit/.test(layer.id)) {
+            map.setLayoutProperty(layer.id, "visibility", "none");
+          }
+        }
+      }
 
       // Trigger resize immediately and mark map as ready
       if (mapRef.current) {
@@ -149,7 +168,7 @@ const MapView: React.FC<MapViewProps> = ({
           });
           if (!bounds.isEmpty()) {
             mapRef.current.fitBounds(bounds, {
-              padding: { top: 50, bottom: 50, left: 50, right: 50 },
+              padding: quiet ? { top: 80, bottom: 50, left: 90, right: 90 } : { top: 50, bottom: 50, left: 50, right: 50 },
               duration: 0, // No animation on initial load
             });
           }
@@ -159,7 +178,7 @@ const MapView: React.FC<MapViewProps> = ({
         setIsMapReady(true);
       }
     },
-    [locations, highlightedLocation]
+    [locations, highlightedLocation, quiet]
   );
 
   useEffect(() => {
@@ -205,9 +224,9 @@ const MapView: React.FC<MapViewProps> = ({
           mapStyle="mapbox://styles/mapbox/light-v11"
           onClick={() => setSelectedLocation(null)} // Close popup if map is clicked directly
         >
-          <NavigationControl position="top-left" />
-          <FullscreenControl position="top-left" />
-          <ScaleControl position="top-right" />
+          <NavigationControl position="top-left" showCompass={!quiet} />
+          {!quiet && <FullscreenControl position="top-left" />}
+          {!quiet && <ScaleControl position="top-right" />}
 
           {/* Day route: terracotta line under the markers */}
           {dayRoute && dayRoute.line.length > 1 && (
@@ -226,7 +245,7 @@ const MapView: React.FC<MapViewProps> = ({
           )}
 
           {/* Travel time between stops, at each leg's midpoint */}
-          {dayRoute?.legs.map((leg, i) =>
+          {!quiet && dayRoute?.legs.map((leg, i) =>
             leg ? (
               <Marker key={`leg-${i}`} longitude={leg.at[0]} latitude={leg.at[1]} anchor="center">
                 <span className="pointer-events-none whitespace-nowrap bg-white/90 px-1.5 py-0.5 text-[11px] text-ink-soft">
@@ -252,7 +271,23 @@ const MapView: React.FC<MapViewProps> = ({
                   else setSelectedLocation(location); // Open popup on marker click
                 }}
               >
-                {/* ⭐ MODIFIED: Refined comparison for highlighting ⭐ */}
+                {quiet ? (
+                  <div className="relative cursor-pointer">
+                    <Lozenge
+                      className={`transition-[color,width,height] duration-500 ease-editorial [filter:drop-shadow(0_0_1.5px_white)] ${
+                        sameStop(activeLocation, location) ? "w-4 h-4 text-brand-500" : "w-2.5 h-2.5 text-ink"
+                      }`}
+                    />
+                    {/* The name opens toward the middle of the map, so it isn't cut off at the edge */}
+                    {sameStop(activeLocation, location) && (
+                      <span className={`absolute bottom-full mb-2 whitespace-nowrap bg-white px-2 py-0.5 font-display text-[15px] text-ink pointer-events-none ${
+                        location.longitude > viewState.longitude ? "right-0 translate-x-2" : "left-0 -translate-x-2"
+                      }`}>
+                        {location.name}
+                      </span>
+                    )}
+                  </div>
+                ) : (
                 <div
                   className={`transition-transform duration-500 ease-editorial cursor-pointer
                                 ${
@@ -269,7 +304,8 @@ const MapView: React.FC<MapViewProps> = ({
                 >
                   <Lozenge className="w-4 h-4 [filter:drop-shadow(0_0_1.5px_white)]" />
                 </div>
-                {numbered && (
+                )}
+                {numbered && !quiet && (
                   <span className="absolute left-5 top-1/2 -translate-y-1/2 text-[12px] text-ink [text-shadow:0_0_3px_white,0_0_3px_white] pointer-events-none">
                     {index + 1}
                   </span>

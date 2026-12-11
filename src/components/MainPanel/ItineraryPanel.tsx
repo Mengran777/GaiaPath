@@ -2,71 +2,56 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
-import {
-  DragDropContext,
-  Droppable,
-  Draggable,
-  DropResult,
-  DraggableProvidedDragHandleProps,
-} from "@hello-pangea/dnd";
-import { DayItinerary, Activity, Location } from "../../types/itinerary";
-import UnsplashCredit from "../UI/UnsplashCredit";
+import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
+import { DayItinerary, Activity } from "../../types/itinerary";
 import Lozenge from "../UI/Lozenge";
 import { retimeDay } from "@/lib/retime";
-import type { PhotoViewState } from "./PhotoViewer";
+import type { Leg } from "@/lib/travelTimes";
+import StopDetails, { sizedPhoto, timeSpan } from "./StopDetails";
+import UnsplashCredit from "../UI/UnsplashCredit";
+import { useScrollFade } from "@/lib/useScrollFade";
 import { Loader2 } from "lucide-react";
 
 // ── Props ──────────────────────────────────────────────────────────────────────
 
+/** Where the reader is: the day and stop that have reached the middle of the screen */
+export interface ReadingSpot {
+  day: number | null;
+  index: number | null;
+}
+
 interface ItineraryPanelProps {
   itinerary: DayItinerary[];
-  onActivityClick: (location: Location) => void;
-  onDayClick?: (dayNumber: number) => void;
-  highlightedDay?: number | null;
   routeId?: string;
-  isFavorite?: boolean;
-  onToggleFavorite?: () => void;
-  onBackToRoutes?: () => void;
   destination?: string;
   transportationModes?: string[];
   userId?: string | null;
   onSave?: (itinerary: DayItinerary[]) => void;
   isSaving?: boolean;
-  /** Open a stop's photos in the page's photo pane; return false to use the fullscreen viewer */
-  onOpenPhotos?: (view: PhotoViewState) => boolean;
   /** Every change to the itinerary, so the session keeps edits even without "Done" */
   onDraftChange?: (itinerary: DayItinerary[]) => void;
-  /** Route name shown as the page title */
-  routeTitle?: string;
-  /** One quiet line under the title, e.g. "Athens, May 14 — 18" */
-  routeSubtitle?: string;
-  /** A stop picked on the map: open its row (nonce makes repeat clicks count) */
+  /** A stop picked on the map: bring it into view (nonce makes repeat clicks count) */
   focusStop?: { name: string; latitude: number; longitude: number; nonce: number } | null;
-  /** Wide screens: whether the side pane (map / photos) is open, and its icon */
-  paneOpen?: boolean;
-  onTogglePane?: () => void;
-  /** A stop was opened (true) or closed (false) by clicking its row */
-  onStopOpenChange?: (open: boolean) => void;
-  /** Phones: the trip's opening (cover, title, highlights), shown above the overview */
-  opening?: React.ReactNode;
-  /** Wide screens: the section in view while the page scrolls (0 = the overview) */
-  onVisibleDayChange?: (day: number) => void;
+  /** The day and stop being read changed, so the map can follow */
+  onReadingChange?: (spot: ReadingSpot) => void;
+  /** Travel between consecutive stops, keyed by legKey(from, to) */
+  legs?: Map<string, Leg>;
+  /** The route's name and the ways out, shown at the top of the list */
+  intro?: {
+    title: string;
+    subtitle?: string;
+    onBack: () => void;
+    isFavorite?: boolean;
+    onToggleFavorite?: () => void;
+  };
+  /** A stop's small map was clicked: open the full map at that day */
+  onOpenMap?: (day: number) => void;
 }
-
-/** Side-pane icon: a frame with its right column, filled while the pane is open */
-const PaneIcon: React.FC<{ open: boolean }> = ({ open }) => (
-  <svg viewBox="0 0 20 20" className="w-[19px] h-[19px]" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-    <rect x="2.5" y="3.5" width="15" height="13" />
-    <line x1="12.5" y1="3.5" x2="12.5" y2="16.5" />
-    <rect x="12.5" y="3.5" width="5" height="13" fill="currentColor" stroke="none" className={`transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`} />
-  </svg>
-);
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV"];
 const toRoman = (n: number) => ROMAN[n - 1] ?? String(n);
 
-// "2027-05-14" -> "Friday, 14 May"; anything unparseable is shown as-is
+// "2027-05-14" -> "Friday, May 14"; anything unparseable is shown as-is
 const formatDayDate = (date: string) => {
   const m = date?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return date;
@@ -82,95 +67,48 @@ const shortDay = (date: string) => {
   return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`;
 };
 
-interface DraggableCardProps {
-  activity: Activity;
-  dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
-  isDragging: boolean;
-  removeMode: boolean;
-  isRemoving: boolean;
-  isSelected: boolean;
-  onRemove: () => void;
-  onCardClick: () => void;
-  // Inline accordion drawer data (only populated when isSelected)
-  drawerDescription?: string | null;
-  descriptionLoading?: boolean;
-  onOpenLightbox?: (
-    images: string[],
-    index: number,
-    attributions?: ({ photographerName: string; photographerUrl: string } | null)[],
-    meta?: { title: string; description?: string | null },
-  ) => void;
-  destination?: string;
-  isEnriching?: boolean;
-  onEdit?: () => void;
-  // AI-modify state — set when this exact activity was touched by the AI composer
-  isAiTouched?: boolean;
-  aiBadgeText?: string;
-  aiWasLine?: string;
-  onUndoAiChange?: () => void;
-  /** Save the traveller's own note for this stop ("" clears it) */
-  onNoteChange?: (note: string) => void;
-}
+/**
+ * The day's own name ("The old town"), when the route has a usable one. Trips
+ * made before day names existed carry titles like "Arrival Day in Lisbon":
+ * those show the date alone.
+ */
+const dayName = (d: DayItinerary): string | null => {
+  const t = d.title?.trim();
+  if (!t || t.length > 40) return null;
+  if (/\bday\s*\d|\barrival\b|\bdeparture\b|\bday (in|of)\b|^day\b/i.test(t)) return null;
+  return t;
+};
+
+/** Key for the travel between two stops (by coordinates, so edits keep it right) */
+export const legKey = (a: { latitude?: number; longitude?: number }, b: { latitude?: number; longitude?: number }) =>
+  `${a.latitude},${a.longitude}>${b.latitude},${b.longitude}`;
+
+// "09:30-12:00" -> { start: 570, end: 720 } (minutes); missing parts are null
+const span = (time?: string) => {
+  const [s, e] = (time ?? "").split(/\s*[-–]\s*/);
+  const mins = (t?: string) => {
+    const m = t?.match(/(\d{1,2}):(\d{2})/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  return { start: mins(s), end: mins(e) };
+};
+const startTime = (time?: string) => (time ?? "").split(/\s*[-–]\s*/)[0];
 
 /**
- * The traveller's note for one stop: a quiet underlined field that grows with
- * the text. Saves after a short pause and on leaving the field.
+ * The quiet line between two stops: the way there, and free time when there is
+ * at least half an hour of it ("Lunch, then a 6 min walk").
  */
-const StopNote: React.FC<{ value: string; title: string; onSave: (note: string) => void }> = ({ value, title, onSave }) => {
-  const [draft, setDraft] = useState(value);
-  const [focused, setFocused] = useState(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const timer = useRef<number | null>(null);
-
-  // Follow outside changes (undo, another tab of the drawer) while not typing
-  useEffect(() => {
-    if (!focused) setDraft(value);
-  }, [value, focused]);
-
-  // Grow with the text
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
-
-  const commit = (text: string) => {
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = null;
-    if (text.trim() !== value.trim()) onSave(text.trim());
-  };
-
-  return (
-    <div className="mt-5 max-w-[560px]" onClick={(e) => e.stopPropagation()}>
-      <label htmlFor={`note-${title}`} className="eyebrow">Your note</label>
-      <textarea
-        id={`note-${title}`}
-        ref={ref}
-        rows={1}
-        value={draft}
-        maxLength={1000}
-        placeholder="Tickets, what to order, who you're meeting…"
-        onFocus={() => setFocused(true)}
-        onChange={(e) => {
-          const text = e.target.value;
-          setDraft(text);
-          if (timer.current) window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => commit(text), 600);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          commit(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Escape") (e.target as HTMLTextAreaElement).blur();
-        }}
-        className="field-line select-text resize-none overflow-hidden text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70"
-      />
-    </div>
-  );
-};
+function betweenStops(a: Activity, b: Activity, leg: Leg | null | undefined): string | null {
+  const way = leg?.label ?? null;
+  const end = span(a.time).end;
+  const start = span(b.time).start;
+  const free = end != null && start != null ? start - end - (leg?.minutes ?? 0) : 0;
+  if (free >= 30 && end != null && start != null) {
+    const what = end <= 13 * 60 + 30 && start >= 13 * 60 ? "Lunch" : "Time to yourself";
+    return way ? `${what}, then ${/^\d/.test(way) ? `a ${way}` : way}` : what;
+  }
+  return way;
+}
 
 // Returned by POST /api/modify-itinerary — matches the ItineraryPanel-side
 // application logic in handleAiSubmit below.
@@ -186,144 +124,6 @@ interface TouchedInfo {
   addedByAI: boolean;
 }
 
-// ── Lightbox ───────────────────────────────────────────────────────────────────
-
-interface LightboxProps {
-  images: string[];
-  fallbackImages?: string[];
-  attributions?: ({ photographerName: string; photographerUrl: string } | null)[];
-  index: number;
-  onClose: () => void;
-  onChange: (i: number) => void;
-}
-
-const Lightbox: React.FC<LightboxProps> = ({ images, fallbackImages, attributions, index, onClose, onChange }) => {
-  const prev = () => onChange((index - 1 + images.length) % images.length);
-  const next = () => onChange((index + 1) % images.length);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowLeft") prev();
-      if (e.key === "ArrowRight") next();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [index, images.length]);
-
-  if (!images.length) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Photo viewer"
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center overscroll-contain"
-      onClick={onClose}
-    >
-      {images.length > 1 && (
-        <button
-          type="button"
-          className="absolute left-6 top-1/2 -translate-y-1/2 px-2 py-3 text-[11px] tracking-[0.08em] uppercase text-white opacity-70 hover:opacity-100 transition-opacity duration-500"
-          onClick={(e) => { e.stopPropagation(); prev(); }}
-        >
-          Previous
-        </button>
-      )}
-
-      <img
-        src={images[index]}
-        alt=""
-        className="max-w-[80vw] max-h-[82vh] object-contain"
-        onClick={(e) => e.stopPropagation()}
-        onError={(e) => {
-          const fallback = fallbackImages?.[index];
-          if (fallback && e.currentTarget.src !== fallback) {
-            e.currentTarget.src = fallback;
-          }
-        }}
-      />
-
-      {images.length > 1 && (
-        <button
-          type="button"
-          className="absolute right-6 top-1/2 -translate-y-1/2 px-2 py-3 text-[11px] tracking-[0.08em] uppercase text-white opacity-70 hover:opacity-100 transition-opacity duration-500"
-          onClick={(e) => { e.stopPropagation(); next(); }}
-        >
-          Next
-        </button>
-      )}
-
-      <button
-        type="button"
-        className="absolute top-5 right-6 px-2 py-2 text-[11px] tracking-[0.08em] uppercase text-white opacity-70 hover:opacity-100 transition-opacity duration-500"
-        onClick={onClose}
-      >
-        Close
-      </button>
-
-      {images.length > 1 && (
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 text-white/60 text-xs tabular-nums" aria-live="polite">
-          {index + 1} of {images.length}
-        </div>
-      )}
-
-      {attributions?.[index] && (
-        <div className="absolute bottom-4 left-4">
-          <UnsplashCredit
-            photographerName={attributions[index]!.photographerName}
-            photographerUrl={attributions[index]!.photographerUrl}
-            className="text-xs"
-          />
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Extra Unsplash photos for a stop's drawer, shared across card instances so
-// reopening a stop doesn't search again (Unsplash API calls are rate limited)
-type DrawerPhoto = { url: string; photographerName: string; photographerUrl: string };
-const drawerPhotoCache = new Map<string, DrawerPhoto[]>();
-
-// Asks Unsplash for a wider rendition (search results come back at 400px)
-function sizedPhoto(url: string, width: number): string {
-  return url.includes("images.unsplash.com") ? url.replace(/([?&]w=)\d+/, `$1${width}`) : url;
-}
-
-// Upgrades a thumbnail URL to its highest-quality variant for Lightbox display
-function toHdUrl(url: string): string {
-  // Unsplash: bump the w= query param to 1080
-  if (url.includes("images.unsplash.com")) {
-    return url.replace(/([?&]w=)\d+/, "$11080");
-  }
-  // Wikipedia: upgrade the resolution prefix only in the FINAL path segment.
-  // A naive /\d+px-/ replacement matches the first occurrence and breaks URLs
-  // where the original filename itself starts with a size prefix (e.g. "800px-File.jpg").
-  // The lookahead (?=[?#]|$) ensures we only match the segment at the very end of the path.
-  if (url.includes("upload.wikimedia.org")) {
-    const upgraded = url.replace(/\/\d+px-([^/?#]*)(?=[?#]|$)/, "/1024px-$1");
-    // If no thumbnail pattern was found (full-resolution URL), return as-is
-    return upgraded;
-  }
-  return url;
-}
-
-function hasValidCoords(activity: Activity): boolean {
-  return (
-    typeof activity.latitude === "number" &&
-    typeof activity.longitude === "number" &&
-    activity.latitude !== 0 &&
-    activity.longitude !== 0
-  );
-}
-
-function transitDirectionsUrl(from: Activity, to: Activity): string {
-  const origin = `${from.latitude},${from.longitude}`;
-  const destination = `${to.latitude},${to.longitude}`;
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=transit`;
-}
-
 // Quick-start prompts for the AI composer — each is a complete, directly
 // submittable request (the model picks which day/activity fits best).
 const AI_SUGGESTIONS = [
@@ -332,275 +132,268 @@ const AI_SUGGESTIONS = [
   { label: "Somewhere quieter", prompt: "Feels too crowded — find quieter alternatives" },
 ];
 
-// ── DraggableCard ──────────────────────────────────────────────────────────────
+// ── StopMap: the day around one stop ─────────────────────────────────────────────
+// A still map (Mapbox Static Images) centred on the stop, with the day's way between
+// stops and its numbered stops drawn over it, so a page of many stops costs no
+// live maps. Clicking it opens the full map.
 
-const DraggableCard: React.FC<DraggableCardProps> = ({
-  activity,
-  dragHandleProps,
-  isDragging,
-  removeMode,
-  isRemoving,
-  isSelected,
-  onRemove,
-  onCardClick,
-  drawerDescription = null,
-  descriptionLoading = false,
-  onOpenLightbox,
-  destination = "",
-  isEnriching = false,
-  onEdit,
-  isAiTouched = false,
-  aiBadgeText,
-  aiWasLine,
-  onUndoAiChange,
-  onNoteChange,
-}) => {
-  const [hovered, setHovered] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [extraPhotos, setExtraPhotos] = useState<DrawerPhoto[]>([]);
-  const [photosLoading, setPhotosLoading] = useState(false);
+const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
+const WORLD = 512; // Mapbox static maps use 512px tiles
 
-  // Scroll into view when accordion opens
+// Web Mercator position at zoom 0, in pixels
+const project = (lat: number, lon: number): [number, number] => {
+  const s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
+  return [((lon + 180) / 360) * WORLD, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD];
+};
+const hasPlace = (a: Activity) => !!a.latitude && !!a.longitude;
+
+const StopMap: React.FC<{ stops: Activity[]; index: number; onOpen: () => void }> = ({ stops, index, onOpen }) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+
   useEffect(() => {
-    if (!isSelected) return;
-    const timer = setTimeout(() => {
-      containerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 80);
-    return () => clearTimeout(timer);
-  }, [isSelected]);
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.min(1280, Math.round(el.clientWidth));
+      const h = Math.min(1280, Math.round(el.clientHeight));
+      // a new picture only when the size changes noticeably
+      setSize((p) => (w > 0 && h > 0 && (!p || Math.abs(p.w - w) > 24 || Math.abs(p.h - h) > 24) ? { w, h } : p));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  // Fetch two more Unsplash photos of this stop when its drawer first opens
-  useEffect(() => {
-    if (!isSelected) return;
-    const cacheKey = `${activity.title}|${destination}`;
-    const cached = drawerPhotoCache.get(cacheKey);
-    if (cached) {
-      setExtraPhotos(cached);
-      return;
+  const here = stops[index];
+  const view = useMemo(() => {
+    if (!size || !here || !hasPlace(here)) return null;
+    const c = project(here.latitude!, here.longitude!);
+    const placed = stops.map((a, i) => ({ i, p: hasPlace(a) ? project(a.latitude!, a.longitude!) : null }));
+    // close enough to show the whole day around this stop, never closer than a street
+    let zoom = 15;
+    for (const { p } of placed) {
+      if (!p) continue;
+      const dx = Math.abs(p[0] - c[0]), dy = Math.abs(p[1] - c[1]);
+      if (dx > 0) zoom = Math.min(zoom, Math.log2((size.w / 2 - 34) / dx));
+      if (dy > 0) zoom = Math.min(zoom, Math.log2((size.h / 2 - 34) / dy));
     }
-    let cancelled = false;
-    setPhotosLoading(true);
-    fetch("/api/activity-image", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: activity.title, destination, count: 4 }),
-    })
-      .then((r) => (r.ok ? r.json() : { images: [] }))
-      .then((d) => {
-        // Drop the photo the card already shows, keep up to two others
-        const imgs: DrawerPhoto[] = ((d?.images ?? []) as DrawerPhoto[])
-          // compare by image path: the same photo returns with a different
-          // tracking query (ixid) on every search
-          .filter((p) => p.url.split("?")[0] !== activity.imageUrl?.split("?")[0])
-          .slice(0, 2);
-        drawerPhotoCache.set(cacheKey, imgs);
-        if (!cancelled) setExtraPhotos(imgs);
-      })
-      .catch(() => drawerPhotoCache.set(cacheKey, []))
-      .finally(() => !cancelled && setPhotosLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [isSelected, activity.title, activity.imageUrl, destination]);
-
-  // The drawer's photos: the card's own photo first, then the extra ones.
-  // De-duplicated by image path (Unsplash adds a different query string per search).
-  const photos = useMemo(() => {
-    const list: { url: string; credit: { photographerName: string; photographerUrl: string } | null }[] = [];
-    const seen = new Set<string>();
-    const add = (url: string, credit: { photographerName: string; photographerUrl: string } | null) => {
-      const key = url.split("?")[0];
-      if (seen.has(key)) return;
-      seen.add(key);
-      list.push({ url, credit });
-    };
-    if (activity.imageUrl) add(activity.imageUrl, activity.imageAttribution ?? null);
-    extraPhotos.forEach((p) => add(p.url, { photographerName: p.photographerName, photographerUrl: p.photographerUrl }));
-    return list.slice(0, 3);
-  }, [activity.imageUrl, activity.imageAttribution, extraPhotos]);
-  // Treat "not searched yet" as loading, so the no-photo panel never flashes
-  // in before the first search has even started
-  const photosPending = photosLoading || (isSelected && !drawerPhotoCache.has(`${activity.title}|${destination}`));
-  const galleryImages = useMemo(() => photos.map((p) => p.url), [photos]);
-  const galleryAttributions = useMemo(() => photos.map((p) => p.credit), [photos]);
-
-  const timeLabel = activity.time ? activity.time.replace("-", "–") : "";
+    zoom = Math.max(11, Math.floor(zoom * 4) / 4);
+    const k = 2 ** zoom;
+    const at = (p: [number, number]) => [(p[0] - c[0]) * k + size.w / 2, (p[1] - c[1]) * k + size.h / 2] as const;
+    const marks = placed.filter((m) => m.p).map((m) => ({ i: m.i, xy: at(m.p!) }));
+    const url = `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/${here.longitude!.toFixed(5)},${here.latitude!.toFixed(5)},${zoom}/${size.w}x${size.h}@2x?access_token=${MAPBOX_TOKEN}&logo=false&attribution=false`;
+    return { url, marks };
+  }, [size, stops, here]);
 
   return (
-    <div
-      ref={containerRef}
-      className={`group/stop select-none scroll-mt-4 md:scroll-mt-16 border-b border-line transition-[opacity,transform,background-color,outline-color] duration-300 ease-editorial
-        ${isRemoving ? "opacity-0 -translate-x-6" : "opacity-100"}
-        ${isDragging ? "bg-white outline outline-1 outline-ink -rotate-[0.6deg]" : isSelected ? "bg-brand-50" : "hover:bg-brand-50/60"}`}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+    <button
+      ref={ref}
+      type="button"
+      onClick={onOpen}
+      aria-label="Open the map"
+      className="group/map relative block w-full h-full overflow-hidden bg-[#f4f4f2] text-left"
     >
-      {/* ── Row ── */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={isSelected}
-        aria-label={`${activity.title}${timeLabel ? `, ${timeLabel}` : ""}`}
-        className="flex items-start gap-3 py-4 pr-2 cursor-pointer focus-visible:outline-offset-[-1px]"
-        onClick={onCardClick}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onCardClick();
-          }
-        }}
-      >
-        {/* Drag handle */}
-        <div
-          {...dragHandleProps}
-          onClick={(e) => e.stopPropagation()}
-          aria-label={`Drag to reorder ${activity.title}`}
-          className={`flex items-center justify-center w-5 pt-1.5 flex-shrink-0 cursor-grab active:cursor-grabbing text-ink transition-opacity duration-500
-            ${removeMode || isDragging ? "opacity-70" : hovered ? "opacity-40" : "opacity-0"}`}
-        >
-          <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
-            <circle cx="2" cy="3" r="1.2" /><circle cx="8" cy="3" r="1.2" />
-            <circle cx="2" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" />
-            <circle cx="2" cy="13" r="1.2" /><circle cx="8" cy="13" r="1.2" />
-          </svg>
-        </div>
-
-        <span className="w-[86px] flex-shrink-0 pt-1 text-xs text-ink-muted tabular-nums">{timeLabel}</span>
-
-        <div className="flex-1 min-w-0">
-          {isAiTouched && (
-            <p className="eyebrow !text-gold-500 mb-1">{(aiBadgeText ?? "AI updated").replace(/^AI/, "Gaia")}</p>
-          )}
-          <h3 className="font-display text-[22px] leading-snug text-ink">{activity.title}</h3>
-          {aiWasLine && <p className="mt-0.5 text-[13px] text-ink-muted line-through">Was: {aiWasLine}</p>}
-          {activity.note && !isSelected && (
-            <p className="mt-1.5 font-display italic text-[15px] text-ink-soft line-clamp-1">
-              <span className="sr-only">Your note: </span>{activity.note}
-            </p>
-          )}
-        </div>
-
-        {/* Edit-mode actions slide in */}
-        {removeMode ? (
-          <div className="flex items-center gap-4 pt-1 flex-shrink-0 text-[13px]">
-            {isAiTouched && (
-              <button type="button" onClick={(e) => { e.stopPropagation(); onUndoAiChange?.(); }} className="link-quiet">
-                {aiWasLine ? "Undo change" : "Remove addition"}
-              </button>
+      {view && MAPBOX_TOKEN ? (
+        <>
+          <img
+            src={view.url}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 w-full h-full object-cover grayscale-[0.6] transition-transform duration-[1400ms] ease-editorial group-hover/map:scale-[1.02]"
+          />
+          <svg className="absolute inset-0 w-full h-full" viewBox={`0 0 ${size!.w} ${size!.h}`} aria-hidden="true">
+            {view.marks.length > 1 && (
+              <polyline
+                points={view.marks.map((m) => m.xy.join(",")).join(" ")}
+                fill="none"
+                stroke="#a65a3a"
+                strokeWidth="1.6"
+                strokeOpacity="0.85"
+              />
             )}
-            <button type="button" onClick={(e) => { e.stopPropagation(); onEdit?.(); }} className="link-quiet">
-              Edit
-            </button>
-            <button type="button" onClick={(e) => { e.stopPropagation(); onRemove(); }} className="link-quiet hover:!text-gold-500">
-              Remove
-            </button>
-          </div>
-        ) : isEnriching ? (
-          <Loader2 className="w-4 h-4 mt-2 animate-spin text-ink-muted flex-shrink-0" aria-label="Finding details" />
-        ) : null}
-      </div>
+            {view.marks.map((m) => {
+              const on = m.i === index;
+              return (
+                <g key={m.i} transform={`translate(${m.xy[0]} ${m.xy[1]})`}>
+                  <circle r={on ? 13 : 11} fill={on ? "#111" : "#fff"} stroke="#111" strokeWidth="1" />
+                  <text
+                    textAnchor="middle"
+                    dy="0.36em"
+                    fontSize={on ? 13 : 12}
+                    fill={on ? "#fff" : "#111"}
+                    style={{ fontFamily: "var(--font-display), serif" }}
+                  >
+                    {m.i + 1}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+          <span className="absolute right-2 bottom-1.5 text-[9px] text-ink-muted">© Mapbox © OpenStreetMap</span>
+        </>
+      ) : (
+        <span className="absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-ink-muted">
+          {here && !hasPlace(here) ? "Not on the map yet" : ""}
+        </span>
+      )}
+    </button>
+  );
+};
 
-      {/* ── Inline drawer ── */}
-      <div
-        style={{
-          maxHeight: isSelected && !isDragging ? 900 : 0,
-          transition: "max-height 0.45s cubic-bezier(0.25,1,0.5,1)",
-          overflow: "hidden",
-        }}
-      >
-        <div className="pl-[124px] pr-4 pb-6">
-          {/* Photos: a magazine spread. One large photo (2/3) with two stacked
-              beside it; one photo alone goes full width. Credits sit under the
-              lead photo; the smaller ones show theirs on hover. */}
-          {photos.length === 0 && photosPending ? (
-            <div className="grid grid-cols-[2fr_1fr] gap-1.5 max-w-[560px]" aria-hidden="true">
-              <div className="aspect-[4/3] bg-surface-dim animate-pulse" />
-              <div className="grid grid-rows-2 gap-1.5">
-                <div className="bg-surface-dim animate-pulse" />
-                <div className="bg-surface-dim animate-pulse" />
-              </div>
-            </div>
-          ) : photos.length > 0 ? (
-            <figure className="max-w-[560px] m-0">
-              <div className={photos.length > 1 || photosPending ? "grid grid-cols-[2fr_1fr] gap-1.5" : ""}>
-                <button
-                  type="button"
-                  className={`group/lead relative block w-full overflow-hidden cursor-pointer ${photos.length > 1 || photosPending ? "aspect-[4/3]" : "aspect-[16/9]"}`}
-                  onClick={(e) => { e.stopPropagation(); onOpenLightbox?.(galleryImages, 0, galleryAttributions, { title: activity.title, description: drawerDescription ?? activity.description }); }}
-                  aria-label={`Open photo of ${activity.title}`}
-                >
-                  <img src={sizedPhoto(photos[0].url, 900)} alt={activity.title} className="w-full h-full object-cover transition-transform duration-[1100ms] ease-editorial group-hover/lead:scale-[1.04]" />
-                </button>
-                {(photos.length > 1 || photosPending) && (
-                  <div className={`grid gap-1.5 min-h-0 ${photos.length === 2 && !photosPending ? "grid-rows-1" : "grid-rows-2"}`}>
-                    {(photos.length === 2 && !photosPending ? [1] : [1, 2]).map((i) =>
-                      photos[i] ? (
-                        <button
-                          key={photos[i].url}
-                          type="button"
-                          className="group/thumb relative block overflow-hidden cursor-pointer min-h-0"
-                          onClick={(e) => { e.stopPropagation(); onOpenLightbox?.(galleryImages, i, galleryAttributions, { title: activity.title, description: drawerDescription ?? activity.description }); }}
-                          aria-label={`Open photo ${i + 1} of ${photos.length}`}
-                        >
-                          <img src={photos[i].url} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1100ms] ease-editorial group-hover/thumb:scale-[1.04]" />
-                        </button>
-                      ) : (
-                        <div key={i} className={`bg-surface-dim ${photosPending ? "animate-pulse" : ""}`} aria-hidden="true" />
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-              {photos[0].credit && (
-                <figcaption className="mt-1.5">
-                  <UnsplashCredit
-                    photographerName={photos[0].credit.photographerName}
-                    photographerUrl={photos[0].credit.photographerUrl}
-                    className="!text-ink-muted !drop-shadow-none"
-                  />
-                </figcaption>
-              )}
-            </figure>
-          ) : !isEnriching ? (
-            <div className="max-w-[560px] aspect-[16/9] bg-brand-100 flex flex-col items-center justify-center px-8 text-center" aria-hidden="true">
-              <span className="font-display text-[26px] leading-tight text-ink line-clamp-2">{activity.title}</span>
-              <span className="eyebrow mt-3">No photo yet</span>
-            </div>
-          ) : null}
+// ── ListRow: one stop in the list on the left ─────────────────────────────────────
+// Photo, time and name; Edit and Remove come up under the pointer. The whole row
+// drags, even into another day. The hairline at its foot fills as the stop is read.
 
-          {/* Description */}
-          {(descriptionLoading && !drawerDescription) || (isEnriching && !drawerDescription && !activity.description) ? (
-            <div className="space-y-2 mt-4 max-w-[560px]">
-              <div className="h-2.5 bg-surface-dim animate-pulse w-full" />
-              <div className="h-2.5 bg-surface-dim animate-pulse w-4/5" />
-              <div className="h-2.5 bg-surface-dim animate-pulse w-3/5" />
-            </div>
+interface ListRowProps {
+  activity: Activity;
+  rowKey: string;
+  on: boolean;
+  enriching: boolean;
+  isRemoving: boolean;
+  isDragging: boolean;
+  onGo: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  aiBadgeText?: string;
+  onUndoAiChange?: () => void;
+  aiWasLine?: string;
+}
+
+const ListRow: React.FC<ListRowProps> = ({
+  activity, rowKey, on, enriching, isRemoving, isDragging, onGo, onEdit, onRemove, aiBadgeText, onUndoAiChange, aiWasLine,
+}) => (
+  <div
+    data-row={rowKey}
+    className={`group/row relative grid grid-cols-[76px_minmax(0,1fr)_auto] gap-4 items-center py-3 border-b border-line bg-white transition-[opacity,transform] duration-[400ms] ease-editorial
+      ${isRemoving ? "opacity-0 -translate-x-5" : ""} ${isDragging ? "outline outline-1 outline-ink" : ""}`}
+  >
+    <button type="button" onClick={onGo} tabIndex={-1} aria-hidden="true" className="block aspect-[4/3] overflow-hidden bg-surface-dim">
+      {activity.imageUrl ? (
+        <img
+          src={sizedPhoto(activity.imageUrl, 240)}
+          alt=""
+          loading="lazy"
+          className={`w-full h-full object-cover transition-[filter,opacity] duration-700 ease-editorial ${
+            on ? "" : "grayscale-[1] sepia-[.18] opacity-75 group-hover/row:opacity-100"
+          }`}
+        />
+      ) : enriching ? (
+        <span className="block w-full h-full animate-pulse" />
+      ) : (
+        <span className="block w-full h-full bg-brand-100" />
+      )}
+    </button>
+    <button type="button" onClick={onGo} aria-current={on ? "true" : undefined} className="min-w-0 text-left">
+      {aiBadgeText && <span className="block eyebrow !text-gold-500">{aiBadgeText}</span>}
+      <span className={`block text-[12px] tabular-nums transition-colors duration-500 ${on ? "text-ink" : "text-ink-faint"}`}>
+        {startTime(activity.time)}
+      </span>
+      <span className={`block mt-px font-display text-[19px] leading-[1.25] transition-colors duration-500 ${on ? "text-ink" : "text-ink-muted group-hover/row:text-ink"}`}>
+        {activity.title}
+      </span>
+      {aiWasLine && <span className="block mt-0.5 text-[12px] text-ink-muted line-through">Was: {aiWasLine}</span>}
+    </button>
+    <span className="flex flex-col items-end gap-0.5 text-[12px] opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-300">
+      {onUndoAiChange && (
+        <button type="button" onClick={onUndoAiChange} className="link-quiet">{aiWasLine ? "Undo change" : "Remove"}</button>
+      )}
+      <button type="button" onClick={onEdit} className="link-quiet">Edit</button>
+      {!onUndoAiChange && <button type="button" onClick={onRemove} className="link-quiet">Remove</button>}
+    </span>
+    <span data-prog aria-hidden="true" className="absolute left-0 -bottom-px h-px w-full bg-ink origin-left scale-x-0" />
+  </div>
+);
+
+// ── StopSection: one stop, read in full on the right ─────────────────────────────
+
+interface StopSectionProps {
+  day: DayItinerary;
+  index: number;
+  enriching: boolean;
+  legs?: Map<string, Leg>;
+  onOpen: () => void;
+  onOpenMap: () => void;
+}
+
+const StopSection: React.FC<StopSectionProps> = ({ day, index, enriching, legs, onOpen, onOpenMap }) => {
+  const a = day.activities[index];
+  const prev = day.activities[index - 1];
+  const next = day.activities[index + 1];
+  const fromPrev = prev ? legs?.get(legKey(prev, a))?.label : null;
+  const toNext = next ? legs?.get(legKey(a, next))?.label : null;
+  return (
+    <article
+      id={`stop-${day.day}-${index}`}
+      data-stop={`${day.day}:${index}`}
+      className="rv scroll-mt-6"
+    >
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:h-[min(60vh,600px)]">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`More about ${a.title}`}
+          className="rv-photo relative block overflow-hidden bg-surface-dim aspect-[4/3] lg:aspect-auto"
+        >
+          {a.imageUrl ? (
+            <img
+              data-drift
+              src={sizedPhoto(a.imageUrl, 1600)}
+              alt={a.title}
+              loading="lazy"
+              className="absolute left-0 top-[-8%] w-full h-[116%] object-cover will-change-transform"
+            />
+          ) : enriching ? (
+            <span className="block w-full h-full animate-pulse" aria-hidden="true" />
           ) : (
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-soft max-w-[560px]">
-              {drawerDescription ?? activity.description}
+            <span className="absolute inset-0 flex items-center justify-center bg-brand-100 px-8 text-center font-display text-[28px] leading-tight text-ink-soft">
+              {a.title}
+            </span>
+          )}
+        </button>
+        <div className="rv-map aspect-[4/3] lg:aspect-auto">
+          <StopMap stops={day.activities} index={index} onOpen={onOpenMap} />
+        </div>
+      </div>
+      {a.imageAttribution && (
+        <UnsplashCredit
+          photographerName={a.imageAttribution.photographerName}
+          photographerUrl={a.imageAttribution.photographerUrl}
+          className="mt-2 !text-ink-muted !drop-shadow-none"
+        />
+      )}
+
+      <div className="mt-7 lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-14">
+        <div>
+          <p data-r style={{ "--r": 0 } as React.CSSProperties} className="eyebrow">{timeSpan(a.time)}</p>
+          <h3 data-r style={{ "--r": 1 } as React.CSSProperties} className="mt-3 max-w-[16ch] font-display text-[34px] md:text-[46px] xl:text-[54px] leading-[1.02] tracking-[-0.015em] text-ink">
+            {a.title}
+          </h3>
+          {a.description && (
+            <p data-r style={{ "--r": 2 } as React.CSSProperties} className="mt-4 max-w-[38ch] font-display text-[19px] md:text-[21px] leading-[1.5] text-ink-soft">
+              {a.description}
             </p>
           )}
-          {(activity.rating != null || activity.price) && (
-            <p className="mt-3 text-xs text-ink-muted">
-              {[activity.rating != null ? `Rated ${activity.rating}` : null, activity.price || null].filter(Boolean).join(" · ")}
+          {a.note && (
+            <p data-r style={{ "--r": 3 } as React.CSSProperties} className="mt-3.5 max-w-[38ch] font-display italic text-[18px] leading-[1.5] text-ink-muted">
+              <span className="sr-only">Your note: </span>{a.note}
             </p>
           )}
-
-          {onNoteChange && (
-            <StopNote value={activity.note ?? ""} title={activity.title} onSave={onNoteChange} />
-          )}
-
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onCardClick(); }}
-            className="link-quiet mt-4 text-[13px]"
-          >
-            Close
+          <button data-r style={{ "--r": 3 } as React.CSSProperties} type="button" onClick={onOpen} className="mt-5 link-quiet text-[13px]">
+            More photos, and your note
           </button>
         </div>
+        {(a.rating || a.price || fromPrev || toNext) && (
+          <dl data-r style={{ "--r": 3 } as React.CSSProperties} className="mt-8 lg:mt-1 text-[13px] border-t border-ink">
+            {a.rating ? <div className="flex justify-between gap-4 py-2.5 border-b border-line"><dt className="text-ink-muted">Rating</dt><dd>{a.rating}</dd></div> : null}
+            {a.price ? <div className="flex justify-between gap-4 py-2.5 border-b border-line"><dt className="text-ink-muted">Entry</dt><dd>{a.price}</dd></div> : null}
+            {fromPrev ? <div className="flex justify-between gap-4 py-2.5 border-b border-line"><dt className="text-ink-muted">From {prev!.title}</dt><dd className="whitespace-nowrap">{fromPrev}</dd></div> : null}
+            {toNext ? <div className="flex justify-between gap-4 py-2.5 border-b border-line"><dt className="text-ink-muted">Then {next!.title}</dt><dd className="whitespace-nowrap">{toNext}</dd></div> : null}
+          </dl>
+        )}
       </div>
-    </div>
+    </article>
   );
 };
 
@@ -878,33 +671,28 @@ const ActivityForm: React.FC<ActivityFormProps> = ({
 };
 
 // ── Main Panel ─────────────────────────────────────────────────────────────────
+// The trip as one page. On the left, the list of every stop (always editable) with
+// Ask Gaia at its foot; it holds still on wide screens. On the right, each day opens
+// with its numeral and each stop follows in full: photo, a small map, the words.
+// As the page scrolls, the list lights the stop being read.
 
 const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   itinerary,
-  onActivityClick,
-  onDayClick,
   destination = "",
   transportationModes = [],
   userId,
   onSave,
   isSaving = false,
   onDraftChange,
-  onOpenPhotos,
   focusStop,
-  paneOpen = false,
-  onTogglePane,
-  onStopOpenChange,
-  opening,
-  onVisibleDayChange,
+  onReadingChange,
+  legs,
+  intro,
+  onOpenMap,
 }) => {
-  const showTransitLinks = transportationModes.includes("public_transport");
+  const transit = transportationModes.includes("public_transport");
   const [localItinerary, setLocalItinerary] = useState<DayItinerary[]>(itinerary);
-  const [removeMode, setRemoveMode] = useState(false);
   const [removingKeys, setRemovingKeys] = useState<Set<string>>(new Set());
-  const [editSnapshot, setEditSnapshot] = useState<{
-    itinerary: DayItinerary[];
-    touched: Map<string, TouchedInfo>;
-  } | null>(null);
   const [undoStack, setUndoStack] = useState<{
     dayNumber: number;
     index: number;
@@ -924,32 +712,16 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   const [aiStatusText, setAiStatusText] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
 
-  // Wide screens: which section is in view (overview = 0, else the day), for the
-  // map and the header index. The page scrolls there; phones scroll the list.
-  const [visibleSection, setVisibleSection] = useState(0);
-  const [pastOpening, setPastOpening] = useState(false);
-  const [portalReady, setPortalReady] = useState(false);
-  useEffect(() => setPortalReady(true), []);
-
-  // Drawer state (shared across all cards)
-  const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
-  const [descriptionCache, setDescriptionCache] = useState<Map<string, string>>(new Map());
-  const [descriptionLoading, setDescriptionLoading] = useState(false);
-
-  // Lightbox state (panel-level so fixed overlay isn't clipped)
-  const [lightboxImages, setLightboxImages] = useState<string[]>([]);
-  const [lightboxFallbackImages, setLightboxFallbackImages] = useState<string[]>([]);
-  const [lightboxAttributions, setLightboxAttributions] = useState<({ photographerName: string; photographerUrl: string } | null)[]>([]);
-  const [lightboxIndex, setLightboxIndex] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  // The stop open full screen
+  const [details, setDetails] = useState<{ day: number; index: number } | null>(null);
+  // Where the reader is (drives the index, the day tabs and the map)
+  const [reading, setReading] = useState<ReadingSpot>({ day: null, index: null });
 
   // Sync when itinerary prop changes
   useEffect(() => {
     setLocalItinerary(itinerary);
-    setRemoveMode(false);
     setRemovingKeys(new Set());
-    setSelectedActivity(null);
-    setEditSnapshot(null);
+    setDetails(null);
     setUndoStack([]);
     setAddingDay(null);
     setEditingKey(null);
@@ -959,20 +731,36 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
     setAiError(null);
   }, [itinerary]);
 
+  // The stop being read: the last one whose top has passed 42% of the screen. Its
+  // row in the list fills its hairline as the stop scrolls by, and each photo
+  // drifts a little inside its frame.
   useEffect(() => {
-    if (!window.matchMedia("(min-width: 768px)").matches) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const glance = document.getElementById("trip-glance");
-      if (!glance) return;
-      setPastOpening(glance.getBoundingClientRect().top < window.innerHeight * 0.6);
-      let current = 0;
-      for (const d of localItinerary) {
-        const el = document.getElementById(`day-section-${d.day}`);
-        if (el && el.getBoundingClientRect().top < window.innerHeight * 0.45) current = d.day;
+      const root = panelRef.current;
+      if (!root) return;
+      const line = window.innerHeight * 0.42;
+      let cur: HTMLElement | null = null;
+      let frac = 0;
+      root.querySelectorAll<HTMLElement>("[data-stop]").forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (b.top <= line) { cur = el; frac = Math.min(1, Math.max(0, (line - b.top) / (b.height + window.innerHeight * 0.16))); }
+      });
+      const key = (cur as HTMLElement | null)?.dataset.stop ?? null;
+      root.querySelectorAll<HTMLElement>("[data-row]").forEach((r) => {
+        const bar = r.querySelector<HTMLElement>("[data-prog]");
+        if (bar) bar.style.transform = `scaleX(${r.dataset.row === key ? frac : 0})`;
+      });
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        root.querySelectorAll<HTMLElement>("img[data-drift]").forEach((img) => {
+          const b = img.parentElement!.getBoundingClientRect();
+          if (b.bottom < 0 || b.top > window.innerHeight) return;
+          img.style.transform = `translateY(${((b.top + b.height / 2 - window.innerHeight / 2) / window.innerHeight) * -6}%)`;
+        });
       }
-      setVisibleSection((prev) => (prev === current ? prev : current));
+      const [day, index] = key ? key.split(":").map(Number) : [null, null];
+      setReading((prev) => (prev.day === day && prev.index === index ? prev : { day, index }));
     };
     const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(measure); };
     measure();
@@ -985,163 +773,25 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
     };
   }, [localItinerary]);
 
-  // Tell the page when the section in view changes (not on first render)
-  const lastReported = useRef(0);
   useEffect(() => {
-    if (lastReported.current === visibleSection) return;
-    lastReported.current = visibleSection;
-    onVisibleDayChange?.(visibleSection);
+    onReadingChange?.(reading);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleSection]);
+  }, [reading]);
 
-  // Fade-in animation for day sections
-  useEffect(() => {
-    if (!localItinerary || localItinerary.length === 0) return;
-    const opts = { threshold: 0.1, rootMargin: "0px 0px -50px 0px" };
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          (entry.target as HTMLElement).classList.remove("opacity-0", "translate-y-8");
-        }
-      });
-    }, opts);
-    if (panelRef.current) {
-      panelRef.current.querySelectorAll(".itinerary-day-animated").forEach((el) => {
-        (el as HTMLElement).classList.add("opacity-0", "translate-y-8");
-        observer.observe(el);
-      });
-    }
-    return () => {
-      if (panelRef.current) {
-        panelRef.current
-          .querySelectorAll(".itinerary-day-animated")
-          .forEach((el) => observer.unobserve(el));
-      }
-    };
-  }, [localItinerary]);
-
-
-  // Fetch AI description when a new activity is selected
-  useEffect(() => {
-    if (!selectedActivity) return;
-    const title = selectedActivity.title;
-    if (descriptionCache.has(title)) return;
-
-    setDescriptionLoading(true);
-    fetch("/api/generate-activity-description", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.description) {
-          setDescriptionCache((prev) => new Map(prev).set(title, data.description));
-        }
-      })
-      .catch(() => {})
-      .finally(() => setDescriptionLoading(false));
-  }, [selectedActivity]);
-
-  // Map marker clicked: open that stop's row (its own effect scrolls it into view)
+  // Map marker clicked: bring that stop into view
   useEffect(() => {
     if (!focusStop) return;
     for (const day of localItinerary) {
-      const hit = day.activities.find(
+      const i = day.activities.findIndex(
         (a) => a.title === focusStop.name && a.latitude === focusStop.latitude && a.longitude === focusStop.longitude
       );
-      if (hit) {
-        setSelectedActivity(hit);
+      if (i >= 0) {
+        document.getElementById(`stop-${day.day}-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStop?.nonce]);
-
-  // Card click: toggle accordion + trigger map flyTo/popup
-  const handleCardClick = useCallback(
-    (activity: Activity) => {
-      const isSame =
-        selectedActivity?.title === activity.title &&
-        selectedActivity?.time === activity.time;
-
-      if (isSame) {
-        setSelectedActivity(null);
-        onStopOpenChange?.(false);
-        // Toggle map popup off
-        if (activity.latitude && activity.longitude) {
-          onActivityClick({
-            name: activity.title,
-            latitude: activity.latitude,
-            longitude: activity.longitude,
-            description: activity.description,
-            imageUrl: activity.imageUrl,
-          });
-        }
-      } else {
-        setSelectedActivity(activity);
-        onStopOpenChange?.(true);
-        if (
-          typeof activity.latitude === "number" &&
-          typeof activity.longitude === "number" &&
-          activity.latitude !== 0 &&
-          activity.longitude !== 0
-        ) {
-          onActivityClick({
-            name: activity.title,
-            latitude: activity.latitude,
-            longitude: activity.longitude,
-            description: activity.description,
-            imageUrl: activity.imageUrl,
-          });
-        }
-      }
-    },
-    [selectedActivity, onActivityClick, onStopOpenChange]
-  );
-
-  // A day chosen (tabs or a day's heading): close any open stop, show the day
-  const pickDay = (dayNumber: number) => {
-    setSelectedActivity(null);
-    onDayClick?.(dayNumber);
-  };
-
-  // Day route button
-  const handleDayRoute = useCallback(
-    (e: React.MouseEvent, activities: Activity[]) => {
-      e.stopPropagation();
-      const waypoints = activities
-        .filter(
-          (a) =>
-            typeof a.latitude === "number" &&
-            typeof a.longitude === "number" &&
-            a.latitude !== 0 &&
-            a.longitude !== 0
-        )
-        .map((a) => `${a.latitude},${a.longitude}`)
-        .join("/");
-      if (!waypoints) return;
-      window.open(`https://www.google.com/maps/dir/${waypoints}`, "_blank");
-    },
-    []
-  );
-
-  const openLightbox = useCallback((
-    imgs: string[],
-    idx: number,
-    attributions?: ({ photographerName: string; photographerUrl: string } | null)[],
-    meta?: { title: string; description?: string | null },
-  ) => {
-    // Wide screens: photos open in the right-hand pane in place of the map
-    if (meta && onOpenPhotos?.({ title: meta.title, description: meta.description, images: imgs, attributions: attributions ?? [], index: idx })) {
-      return;
-    }
-    setLightboxFallbackImages(imgs);
-    setLightboxImages(imgs.map(toHdUrl));
-    setLightboxAttributions(attributions ?? []);
-    setLightboxIndex(idx);
-    setLightboxOpen(true);
-  }, [onOpenPhotos]);
 
   // Drag end
   const handleDragEnd = (result: DropResult) => {
@@ -1179,45 +829,6 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
     return () => clearTimeout(t);
   }, [retimedDay]);
 
-  // Enter / exit edit mode
-  const enterEditMode = useCallback(() => {
-    setEditSnapshot({
-      itinerary: localItinerary.map((d) => ({ ...d, activities: [...d.activities] })),
-      touched: new Map(touched),
-    });
-    setUndoStack([]);
-    setRemoveMode(true);
-  }, [localItinerary, touched]);
-
-  // Called right before an AI edit lands, if we're not already mid-edit —
-  // snapshots first so Discard still reverts cleanly, then flips into edit
-  // mode automatically so the change is visible right away.
-  const ensureEditMode = useCallback(() => {
-    if (!removeMode) enterEditMode();
-  }, [removeMode, enterEditMode]);
-
-  const exitEditMode = useCallback(() => {
-    setRemoveMode(false);
-    setEditSnapshot(null);
-    setUndoStack([]);
-    setAddingDay(null);
-    setEditingKey(null);
-  }, []);
-
-  // Discard all edits (manual AND AI) and restore snapshot
-  const handleDiscard = useCallback(() => {
-    if (editSnapshot) {
-      setLocalItinerary(editSnapshot.itinerary);
-      setTouched(editSnapshot.touched);
-    }
-    setRemoveMode(false);
-    setEditSnapshot(null);
-    setUndoStack([]);
-    setAddingDay(null);
-    setEditingKey(null);
-    setAiError(null);
-  }, [editSnapshot]);
-
   const AI_STATUS_MESSAGES = ["Reading your itinerary…", "Checking real places nearby…", "Working out the details…"];
 
   const handleAiSubmit = useCallback(async (promptText: string) => {
@@ -1251,8 +862,6 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
       }
 
       const data: { summary: string; operations: ModifyOperation[] } = await response.json();
-
-      ensureEditMode(); // snapshot BEFORE mutating, only takes effect if not already editing
 
       const nextItinerary = localItinerary.map((d) => ({ ...d, activities: [...d.activities] }));
       const nextTouched = new Map(touched);
@@ -1321,7 +930,7 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
       setAiBusy(false);
       setAiStatusText("");
     }
-  }, [aiBusy, destination, localItinerary, touched, userId, ensureEditMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aiBusy, destination, localItinerary, touched, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reverts just this one AI change (swap back, or remove an AI addition),
   // leaving every other AI edit and manual edit untouched.
@@ -1387,11 +996,6 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
         const imageUrl: string | null = imgData?.imageUrl ?? null;
         const imageAttribution = imgData?.imageAttribution ?? null;
         const description: string | null = descData?.description ?? null;
-
-        // Pre-populate descriptionCache so the drawer shows it immediately on open
-        if (description) {
-          setDescriptionCache((prev) => new Map(prev).set(activity.title, description));
-        }
 
         if (imageUrl || (!userHasDescription && description)) {
           setLocalItinerary((prev) =>
@@ -1466,10 +1070,6 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
       .then(([imgData, descData]) => {
         const imageUrl: string | null = imgData?.imageUrl ?? null;
         const description: string | null = descData?.description ?? null;
-
-        if (description) {
-          setDescriptionCache((prev) => new Map(prev).set(activity.title, description));
-        }
 
         if (imageUrl || (!userHasDescription && description)) {
           setLocalItinerary((prev) =>
@@ -1576,275 +1176,199 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
     }, 300);
   };
 
+
+  const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const opened = details ? localItinerary.find((d) => d.day === details.day)?.activities[details.index] : undefined;
   const stopCount = localItinerary.reduce((n, d) => n + d.activities.length, 0);
+  const activeKey = reading.day != null && reading.index != null ? `${reading.day}:${reading.index}` : null;
 
-  // The day's photo for its opener: its first stop with one
-  const dayPhoto = (d: DayItinerary) => {
-    const url = d.activities.find((a) => a.imageUrl)?.imageUrl;
-    return url ? sizedPhoto(url, 1400) : null;
+  const save = () => { if (hasChanges && onSave) onSave(localItinerary); };
+  const discard = () => {
+    setLocalItinerary(itinerary);
+    setTouched(new Map());
+    setUndoStack([]);
+    setEditingKey(null);
+    setAddingDay(null);
+    setToast(null);
   };
 
-  const jumpToDay = (day: number) => {
-    pickDay(day);
-    document.getElementById(`day-section-${day}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  const jumpToStop = (day: number, index: number, activity: Activity) => {
-    if (!(selectedActivity?.title === activity.title && selectedActivity?.time === activity.time)) handleCardClick(activity);
-    window.setTimeout(() => {
-      document.getElementById(`stop-${day}-${index}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 480); // after another open stop has folded away (450ms) and the row's own scroll, so this lands right
-  };
+  // Removing a stop says so for a moment, with a way back
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  // A slim bar of its own at the top once past the opening (the header has scrolled
-  // away). Rendered into <body>: the list column is transformed, which would break fixed.
-  const indexBar = portalReady && localItinerary.length > 0
-    ? createPortal(
-        <nav
-          aria-label="Trip sections"
-          className={`hidden md:flex fixed top-0 inset-x-0 h-12 z-40 bg-white items-center justify-between px-5 lg:px-12 font-display text-[16px] transition-[transform,opacity] duration-500 ease-editorial ${pastOpening ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 pointer-events-none"}`}
-        >
-          <div className="flex items-center gap-7">
-          <button
-            type="button"
-            onClick={() => { pickDay(0); document.getElementById("trip-glance")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-            aria-current={visibleSection === 0 ? "true" : undefined}
-            className={`inline-flex items-center transition-colors duration-300 ${visibleSection === 0 ? "text-ink" : "text-ink-muted hover:text-ink"}`}
-          >
-            {visibleSection === 0 && <Lozenge className="w-[7px] h-[7px] mr-2 flex-shrink-0" />}
-            At a glance
-          </button>
-          {localItinerary.map((d) => (
+  // The list follows the page: the row being read stays in view
+  const listEl = useRef<HTMLDivElement | null>(null);
+  const fadeRef = useScrollFade<HTMLDivElement>();
+  const listRef = useCallback((el: HTMLDivElement | null) => { listEl.current = el; fadeRef(el); }, [fadeRef]);
+  useEffect(() => {
+    const box = listEl.current;
+    if (!box || !activeKey || box.scrollHeight <= box.clientHeight) return;
+    const row = box.querySelector<HTMLElement>(`[data-row="${activeKey}"]`);
+    if (!row) return;
+    const rb = row.getBoundingClientRect(), bb = box.getBoundingClientRect();
+    if (rb.top < bb.top + 140 || rb.bottom > bb.bottom - 160) {
+      box.scrollTo({ top: box.scrollTop + rb.top - bb.top - bb.height * 0.4, behavior: "smooth" });
+    }
+  }, [activeKey]);
+
+  // Sections come into view: the photo is uncovered, the map and the words rise
+  useEffect(() => {
+    const root = panelRef.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }),
+      { rootMargin: "0px 0px -12% 0px" }
+    );
+    root.querySelectorAll(".rv:not(.in)").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [localItinerary]);
+
+  const aiBox = (
+    <section aria-labelledby="ask-gaia-title" className="group/ask lg:flex-shrink-0 mt-16 lg:mt-0 border-t border-ink pt-3.5 pb-6 bg-white">
+      <div className="flex items-baseline justify-between">
+        <h2 id="ask-gaia-title" className="font-display text-[20px] text-ink">Ask Gaia</h2>
+        <span className="eyebrow">Reshape this trip</span>
+      </div>
+      {/* The ideas open while the box has focus; they fill it, they don't send */}
+      <div className="grid grid-rows-[0fr] group-focus-within/ask:grid-rows-[1fr] transition-[grid-template-rows] duration-500 ease-editorial">
+        <div className="overflow-hidden flex flex-wrap gap-1.5 group-focus-within/ask:pt-2.5">
+          {AI_SUGGESTIONS.map((s) => (
             <button
-              key={d.day}
+              key={s.label}
               type="button"
-              onClick={() => jumpToDay(d.day)}
-              aria-current={visibleSection === d.day ? "true" : undefined}
-              className={`inline-flex items-center transition-colors duration-300 ${visibleSection === d.day ? "text-ink" : "text-ink-muted hover:text-ink"}`}
+              disabled={aiBusy}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { setAiInput(s.prompt); askInputRef.current?.focus(); }}
+              className="px-2.5 py-1 text-[12px] text-ink-muted ring-1 ring-inset ring-line hover:text-ink hover:ring-ink transition-[color,box-shadow] duration-300 disabled:opacity-50"
             >
-              {visibleSection === d.day && <Lozenge className="w-[7px] h-[7px] mr-2 flex-shrink-0" />}
-              {toRoman(d.day)} · {shortDay(d.date)}
+              {s.label}
             </button>
           ))}
-          </div>
-          {onTogglePane && (
-            <button
-              type="button"
-              onClick={onTogglePane}
-              aria-pressed={paneOpen}
-              aria-label={paneOpen ? "Hide map" : "Show map"}
-              title={paneOpen ? "Hide map" : "Show map"}
-              className="p-1 -m-1 text-ink-muted hover:text-ink transition-colors duration-300 active:scale-[0.97]"
-            >
-              <PaneIcon open={paneOpen} />
-            </button>
-          )}
-        </nav>,
-        document.body
-      )
-    : null;
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-end gap-3 bg-brand-50 ring-1 ring-inset ring-[#e6e1d7] focus-within:ring-ink transition-[box-shadow] duration-300 px-3 py-2.5">
+        <label htmlFor="ask-gaia-input" className="sr-only">Your request</label>
+        <textarea
+          ref={askInputRef}
+          id="ask-gaia-input"
+          value={aiInput}
+          onChange={(e) => setAiInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              if (aiInput.trim()) handleAiSubmit(aiInput);
+            }
+          }}
+          disabled={aiBusy}
+          rows={2}
+          placeholder="Make Day II’s afternoon slower…"
+          name="ask-gaia"
+          autoComplete="off"
+          className="flex-1 bg-transparent border-none outline-none focus-visible:outline-none resize-none text-[14px] leading-[1.5] text-ink placeholder:text-[#8a8a8a] disabled:opacity-60"
+        />
+        <button
+          type="button"
+          disabled={aiBusy || !aiInput.trim()}
+          onClick={() => handleAiSubmit(aiInput)}
+          className="btn-ink !h-8 !px-4 disabled:!opacity-30 disabled:cursor-default"
+        >
+          Ask
+        </button>
+      </div>
+      <p role="status" className="mt-2 min-h-[18px] flex items-center gap-2 text-[12px] text-ink-muted">
+        {aiBusy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+        {aiBusy ? aiStatusText : aiError ? <span className="text-red-700">{aiError}</span> : ""}
+      </p>
+    </section>
+  );
 
   return (
-    <div className="relative">
-      {/* Phones: the opening sits at the top of the list (wide screens show it full width above) */}
-      {opening && <div className="md:hidden -mr-3 mb-10">{opening}</div>}
-
-      {/* Wide screens: a day index in the header once past the opening */}
-      {indexBar}
-
-      {/* At a glance: the whole trip on one spread (the map beside it shows every stop) */}
-      <section id="trip-glance" aria-labelledby="glance-title" className="md:pt-16 scroll-mt-4 md:scroll-mt-12">
-        <div className="flex items-baseline justify-between gap-6">
-          <h2 id="glance-title" className="font-display text-[40px] md:text-[48px] leading-none tracking-[-0.015em] text-ink">At a glance</h2>
-          {!removeMode && (
-            <button type="button" onClick={enterEditMode} className="link-quiet text-xs tracking-[0.06em] uppercase flex-shrink-0">
-              Edit
-            </button>
-          )}
-        </div>
-        <p className="mt-3 font-display text-[19px] text-ink-soft">
-          {localItinerary.length} {localItinerary.length === 1 ? "day" : "days"} · {stopCount} {stopCount === 1 ? "stop" : "stops"}
-        </p>
-        {localItinerary.map((d) => {
-          const located = d.activities.some((a) => a.latitude && a.longitude && a.latitude !== 0 && a.longitude !== 0);
-          return (
-            <div key={d.day} className="mt-11">
-              <button
-                type="button"
-                onClick={() => jumpToDay(d.day)}
-                className="w-full flex items-baseline gap-4 pt-2 pb-3 px-2 -mx-2 border-b border-ink text-left transition-colors duration-300 hover:bg-brand-50"
-              >
-                <span className="font-display text-[36px] leading-none text-ink">{toRoman(d.day)}</span>
-                <span className="font-display text-[19px] text-ink">{formatDayDate(d.date)}</span>
-              </button>
-              {d.activities.map((a, i) => (
-                <button
-                  key={`${a.title}-${i}`}
-                  type="button"
-                  onClick={() => jumpToStop(d.day, i, a)}
-                  className="w-full grid grid-cols-[96px_1fr] items-baseline py-3 px-2 -mx-2 border-b border-line text-left transition-colors duration-300 hover:bg-brand-50"
-                >
-                  <span className="text-xs text-ink-muted tabular-nums">{a.time ? a.time.replace("-", "–") : ""}</span>
-                  <span className="font-display text-[19px] text-ink">{a.title}</span>
-                </button>
-              ))}
-              <p className="pt-2.5 text-xs text-ink-muted flex gap-4">
-                <span>{d.activities.length} {d.activities.length === 1 ? "stop" : "stops"}</span>
-                {located && (
-                  <button type="button" onClick={(e) => handleDayRoute(e, d.activities)} className="link-quiet" title="Open this day's route in Google Maps">
-                    Directions
+    <div ref={panelRef} className="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] lg:gap-14 xl:gap-[72px]">
+      {/* ── The list: holds still on wide screens while the stops scroll by ── */}
+      <aside aria-label="This trip" className="lg:sticky lg:top-0 lg:self-start lg:h-screen lg:flex lg:flex-col">
+        <div ref={listRef} className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto scroll-fade pt-2 lg:pt-6 lg:pb-[30vh]">
+          {intro && (
+            <>
+              <div className="flex justify-between text-[13px]">
+                <button type="button" onClick={intro.onBack} className="link-quiet">All routes</button>
+                {intro.onToggleFavorite && (
+                  <button type="button" onClick={intro.onToggleFavorite} aria-pressed={intro.isFavorite} className="link-quiet">
+                    {intro.isFavorite ? "Saved" : "Save"}
                   </button>
                 )}
+              </div>
+              {intro.subtitle && <p className="eyebrow mt-8">{intro.subtitle}</p>}
+              <h1 className="mt-2.5 font-display text-[34px] lg:text-[36px] leading-[1.06] tracking-[-0.012em] text-ink">{intro.title}</h1>
+              <p className="mt-2.5 text-[13px] text-ink-muted">
+                {localItinerary.length} {localItinerary.length === 1 ? "day" : "days"}, {stopCount} {stopCount === 1 ? "stop" : "stops"}
               </p>
-            </div>
-          );
-        })}
-      </section>
+            </>
+          )}
 
-      {/* Edit mode bar */}
-      {removeMode && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 bg-brand-100">
-          <p className="text-[13px]">
-            <span className="eyebrow !text-ink">Editing</span>
-            <span className="text-ink-soft"> · Drag a stop to move it, even into another day</span>
-          </p>
-          <div className="flex items-center gap-5">
-            {undoStack.length > 0 && (
-              <button type="button" onClick={handleUndo} className="link-quiet text-[13px]">
-                Undo{undoStack.length > 1 ? ` (${undoStack.length})` : ""}
+          {hasChanges && (
+            <div className="sticky top-0 z-10 mt-6 flex items-center gap-4 px-3.5 py-2.5 bg-brand-100 text-[13px] animate-card-enter">
+              <span className="mr-auto text-ink">Changes not saved yet</span>
+              <button type="button" onClick={discard} className="link-quiet">Discard</button>
+              <button type="button" onClick={save} disabled={isSaving} className="btn-ink !h-8 !px-4">
+                {isSaving ? "Saving…" : "Save"}
               </button>
-            )}
-            <button type="button" onClick={handleDiscard} className="link-quiet text-[13px]">
-              Discard
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (hasChanges && onSave) onSave(localItinerary);
-                exitEditMode();
-              }}
-              disabled={isSaving}
-              className="btn-ink !h-9 !px-5"
-            >
-              {isSaving ? "Saving…" : "Done"}
-            </button>
-          </div>
-        </div>
-      )}
+            </div>
+          )}
 
-      {/* Itinerary days */}
-      {localItinerary.length === 0 ? (
-        <p className="text-ink-muted py-8">Nothing planned here yet.</p>
-      ) : (
-        <DragDropContext onDragEnd={handleDragEnd}>
-          <div ref={panelRef}>
-            {localItinerary.map((dayItem) => (
-              <section key={dayItem.day} id={`day-section-${dayItem.day}`} className="itinerary-day-animated mt-20 scroll-mt-4 md:scroll-mt-12">
-                {/* Day opener: the day's photo scrolls under its numeral and date */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => pickDay(dayItem.day)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickDay(dayItem.day); } }}
-                  aria-label={`Day ${toRoman(dayItem.day)}, ${formatDayDate(dayItem.date)}. Show this day on the map`}
-                  className="group/opener relative h-56 md:h-[78vh] mb-4 overflow-clip bg-surface-dim cursor-pointer"
-                >
-                  {dayPhoto(dayItem) && (
-                    <img src={dayPhoto(dayItem)!} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1400ms] ease-editorial group-hover/opener:scale-[1.03]" />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-tr md:bg-gradient-to-br from-black/50 via-black/15 to-transparent" aria-hidden="true" />
-                  <div className="absolute left-0 bottom-0 md:sticky md:top-12 md:bottom-auto p-6 md:p-8 text-white">
-                    <p className="font-display text-[64px] md:text-[112px] leading-[0.8]">{toRoman(dayItem.day)}</p>
-                    <p className="mt-3 font-display text-[19px] md:text-[24px]">{formatDayDate(dayItem.date)}</p>
-                  </div>
-                  {retimedDay === dayItem.day && (
-                    <span className="absolute right-5 bottom-4 text-xs text-white animate-card-enter" role="status">Times adjusted</span>
-                  )}
-                </div>
-
-                <Droppable droppableId={`day-${dayItem.day}`}>
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className={`transition-colors duration-300 ${snapshot.isDraggingOver ? "bg-brand-100/60" : ""}`}
-                    >
-                      {dayItem.activities.length === 0 ? (
-                        <div className={`flex items-center h-[56px] pl-[124px] text-sm transition-colors duration-300 ${snapshot.isDraggingOver ? "bg-brand-100 text-ink" : "text-ink-muted"}`}>
-                          Drop a stop here
-                        </div>
-                      ) : (
-                        dayItem.activities.map((activity, index) => {
-                          const removeKey = `${dayItem.day}-${index}`;
-                          const editKey = `${dayItem.day}:${index}`;
-                          const isSelected =
-                            selectedActivity?.title === activity.title &&
-                            selectedActivity?.time === activity.time;
-                          const drawerDescription = isSelected
-                            ? (descriptionCache.get(activity.title) ?? null)
-                            : null;
-
-                          const prevActivity = index > 0 ? dayItem.activities[index - 1] : null;
-                          const showTransitLink =
-                            showTransitLinks &&
-                            prevActivity &&
-                            hasValidCoords(prevActivity) &&
-                            hasValidCoords(activity);
-
-                          const touchKey = `${dayItem.day}:${activity.title}`;
+          <DragDropContext onDragEnd={handleDragEnd}>
+            {localItinerary.map((d) => {
+              const name = dayName(d);
+              const dayOn = reading.day === d.day;
+              return (
+                <section key={d.day} className="mt-10">
+                  <button
+                    type="button"
+                    onClick={() => goTo(`day-section-${d.day}`)}
+                    className="w-full flex items-baseline justify-between gap-4 pb-2.5 border-b border-ink text-left"
+                  >
+                    <span className={`font-display text-[21px] leading-[1.15] transition-colors duration-500 ${dayOn ? "text-ink" : "text-ink-muted hover:text-ink"}`}>
+                      {toRoman(d.day)}, {name ?? shortDay(d.date)}
+                    </span>
+                    <span className="eyebrow whitespace-nowrap">
+                      {retimedDay === d.day ? <span role="status">Times adjusted</span> : shortDay(d.date)}
+                    </span>
+                  </button>
+                  <Droppable droppableId={`day-${d.day}`}>
+                    {(provided, snapshot) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className={`transition-colors duration-300 ${snapshot.isDraggingOver ? "bg-brand-50" : ""}`}
+                      >
+                        {d.activities.length === 0 && (
+                          <div className="py-3.5 pl-[92px] text-[13px] text-ink-faint border-b border-line">Drop a stop here</div>
+                        )}
+                        {d.activities.map((a, i) => {
+                          const editKey = `${d.day}:${i}`;
+                          const touchKey = `${d.day}:${a.title}`;
                           const touchInfo = touched.get(touchKey);
-
                           return (
-                            <React.Fragment key={`${dayItem.day}-${activity.title}-${index}`}>
-                              {showTransitLink && (
-                                <a
-                                  href={transitDirectionsUrl(prevActivity!, activity)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="block pl-[124px] py-1.5 text-xs link-quiet border-b border-line"
-                                >
-                                  Public transit directions
-                                </a>
-                              )}
-                              <Draggable
-                                draggableId={`${dayItem.day}-${activity.title}-${index}`}
-                                index={index}
-                              >
-                                {(provided, snapshot) => (
-                                  <div
-                                    id={`stop-${dayItem.day}-${index}`}
-                                    className="scroll-mt-4 md:scroll-mt-16"
-                                    ref={provided.innerRef}
-                                    {...provided.draggableProps}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <DraggableCard
-                                      activity={activity}
-                                      dragHandleProps={provided.dragHandleProps}
-                                      isDragging={snapshot.isDragging}
-                                      removeMode={removeMode}
-                                      isRemoving={removingKeys.has(removeKey)}
-                                      isSelected={isSelected}
-                                      onRemove={() => handleRemoveActivity(dayItem.day, index)}
-                                      onCardClick={() => handleCardClick(activity)}
-                                      drawerDescription={drawerDescription}
-                                      descriptionLoading={isSelected ? descriptionLoading : false}
-                                      onOpenLightbox={openLightbox}
-                                      destination={destination}
-                                      isEnriching={enrichingKeys.has(`${dayItem.day}:${activity.title}`)}
-                                      onEdit={() => {
-                                        setEditingKey(editKey === editingKey ? null : editKey);
-                                        setAddingDay(null);
-                                      }}
-                                      isAiTouched={!!touchInfo}
-                                      aiBadgeText={touchInfo?.addedByAI ? "Added by Gaia" : "Changed by Gaia"}
-                                      aiWasLine={
-                                        touchInfo && !touchInfo.addedByAI && touchInfo.wasActivity
-                                          ? `${touchInfo.wasActivity.title} · ${touchInfo.wasActivity.time}`
-                                          : undefined
-                                      }
-                                      onUndoAiChange={() => handleUndoTouch(touchKey, dayItem.day)}
-                                      onNoteChange={(note) => handleNoteChange(dayItem.day, index, note)}
+                            <React.Fragment key={`${d.day}-${a.title}-${i}`}>
+                              <Draggable draggableId={`${d.day}-${a.title}-${i}`} index={i}>
+                                {(p, s) => (
+                                  <div ref={p.innerRef} {...p.draggableProps} {...p.dragHandleProps} aria-label={`${a.title}, ${startTime(a.time)}. Drag to move`}>
+                                    <ListRow
+                                      activity={a}
+                                      rowKey={editKey}
+                                      on={activeKey === editKey}
+                                      enriching={enrichingKeys.has(touchKey)}
+                                      isRemoving={removingKeys.has(`${d.day}-${i}`)}
+                                      isDragging={s.isDragging}
+                                      onGo={() => goTo(`stop-${d.day}-${i}`)}
+                                      onEdit={() => { setEditingKey(editKey === editingKey ? null : editKey); setAddingDay(null); }}
+                                      onRemove={() => { handleRemoveActivity(d.day, i); setToast(`Removed ${a.title}`); }}
+                                      aiBadgeText={touchInfo ? (touchInfo.addedByAI ? "Added by Gaia" : "Changed by Gaia") : undefined}
+                                      aiWasLine={touchInfo && !touchInfo.addedByAI && touchInfo.wasActivity ? `${touchInfo.wasActivity.title}, ${startTime(touchInfo.wasActivity.time)}` : undefined}
+                                      onUndoAiChange={touchInfo ? () => handleUndoTouch(touchKey, d.day) : undefined}
                                     />
                                   </div>
                                 )}
@@ -1852,118 +1376,110 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                               {editingKey === editKey && (
                                 <ActivityForm
                                   isEditing
-                                  initialActivity={activity}
-                                  onSubmit={(updated, locName) => handleSaveActivity(dayItem.day, index, updated, locName)}
+                                  initialActivity={a}
+                                  onSubmit={(updated, locName) => handleSaveActivity(d.day, i, updated, locName)}
                                   onCancel={() => setEditingKey(null)}
                                 />
                               )}
                             </React.Fragment>
                           );
-                        })
-                      )}
-                      {provided.placeholder}
-                    </div>
-                  )}
-                </Droppable>
-
-                {/* Add a stop — edit mode only */}
-                {removeMode && (
-                  addingDay === dayItem.day ? (
+                        })}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                  {addingDay === d.day ? (
                     <ActivityForm
-                      onSubmit={(activity, locationName) => handleAddActivity(dayItem.day, activity, locationName)}
+                      onSubmit={(activity, locationName) => handleAddActivity(d.day, activity, locationName)}
                       onCancel={() => setAddingDay(null)}
                     />
                   ) : (
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); setAddingDay(dayItem.day); setEditingKey(null); }}
-                      className="w-full flex items-center gap-2.5 py-3.5 pl-[124px] font-display text-[17px] text-ink opacity-60 hover:opacity-100 hover:bg-brand-50 transition-[opacity,background-color] duration-500"
+                      onClick={() => { setAddingDay(d.day); setEditingKey(null); }}
+                      className="mt-3 ml-[92px] font-display text-[16px] text-ink-faint hover:text-ink transition-colors duration-500"
                     >
-                      <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
-                      Add a stop to Day {toRoman(dayItem.day)}
+                      Add a stop
                     </button>
-                  )
-                )}
-              </section>
-            ))}
-          </div>
-        </DragDropContext>
+                  )}
+                </section>
+              );
+            })}
+          </DragDropContext>
+        </div>
+        {aiBox}
+      </aside>
+
+      {/* ── The stops, read in full as the page scrolls ── */}
+      <div className="min-w-0 mt-16 lg:mt-0 lg:pt-6 pb-[30vh]">
+        {localItinerary.length === 0 ? (
+          <p className="text-ink-muted py-8">Nothing planned here yet.</p>
+        ) : (
+          localItinerary.map((d, di) => {
+            const name = dayName(d);
+            return (
+              <React.Fragment key={d.day}>
+                <header
+                  id={`day-section-${d.day}`}
+                  data-day-section={d.day}
+                  className={`rv scroll-mt-6 ${di === 0 ? "pb-[10vh]" : "pt-[14vh] pb-[10vh]"}`}
+                >
+                  <p data-r style={{ "--r": 0 } as React.CSSProperties} className="font-display text-[84px] lg:text-[120px] leading-[0.8] tracking-[-0.02em] text-ink">
+                    {toRoman(d.day)}
+                  </p>
+                  <h2 data-r style={{ "--r": 1 } as React.CSSProperties} className="mt-5 font-display text-[32px] lg:text-[40px] leading-[1.1] text-ink">
+                    {name ?? formatDayDate(d.date)}
+                  </h2>
+                  <p data-r style={{ "--r": 2 } as React.CSSProperties} className="mt-2.5 eyebrow">
+                    {formatDayDate(d.date)}, {d.activities.length} {d.activities.length === 1 ? "stop" : "stops"}
+                  </p>
+                </header>
+                {d.activities.map((a, i) => {
+                  const next = d.activities[i + 1];
+                  const line = next ? betweenStops(a, next, legs?.get(legKey(a, next))) : null;
+                  return (
+                    <React.Fragment key={`${a.title}-${i}`}>
+                      <StopSection
+                        day={d}
+                        index={i}
+                        enriching={enrichingKeys.has(`${d.day}:${a.title}`)}
+                        legs={legs}
+                        onOpen={() => setDetails({ day: d.day, index: i })}
+                        onOpenMap={() => onOpenMap?.(d.day)}
+                      />
+                      {next && (
+                        <p className="flex items-center gap-3.5 py-[8vh] text-[13px] text-ink-muted">
+                          <span className="w-12 h-px bg-ink-faint" aria-hidden="true" />
+                          {line ? (/\bmin\b/.test(line) ? `${line} to ${next.title}` : `${line}, then ${next.title}`) : `Then ${next.title}`}
+                        </p>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })
+        )}
+      </div>
+
+      {toast && (
+        <div role="status" className="fixed right-5 lg:right-12 bottom-7 z-40 flex items-center gap-5 bg-ink text-white px-[18px] py-2.5 text-[13px] animate-card-enter">
+          <span>{toast}</span>
+          {undoStack.length > 0 && (
+            <button type="button" onClick={() => { handleUndo(); setToast(null); }} className="underline underline-offset-[3px]">
+              Undo
+            </button>
+          )}
+        </div>
       )}
 
-      {/* Ask Gaia — always available, not gated behind Edit */}
-      <section aria-labelledby="ask-gaia" className="mt-14 border-t border-ink pt-4">
-        <h2 id="ask-gaia" className="font-display text-[22px] text-ink">Ask Gaia to reshape this trip</h2>
-        <p className="mt-1 text-[13px] text-ink-muted">Say what you’d change, or begin with one of these.</p>
-
-        {/* Suggestions fill the box (they don't send), so they can be edited first */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {AI_SUGGESTIONS.map((s) => (
-            <button
-              key={s.label}
-              type="button"
-              disabled={aiBusy}
-              onClick={() => {
-                setAiInput(s.prompt);
-                askInputRef.current?.focus();
-              }}
-              className="chip-line text-[15px] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Composer: a real box, so it reads as a place to write */}
-        <div className="mt-3 bg-brand-50 ring-1 ring-inset ring-[#e6e1d7] focus-within:ring-ink transition-[box-shadow] duration-300 px-4 pt-3.5 pb-2.5">
-          <label htmlFor="ask-gaia-input" className="sr-only">Your request</label>
-          <textarea
-            ref={askInputRef}
-            id="ask-gaia-input"
-            value={aiInput}
-            onChange={(e) => setAiInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                if (aiInput.trim()) handleAiSubmit(aiInput);
-              }
-            }}
-            disabled={aiBusy}
-            rows={2}
-            placeholder="Make Day II’s afternoon slower, and add a long lunch…"
-            name="ask-gaia"
-            autoComplete="off"
-            className="w-full bg-transparent border-none outline-none focus-visible:outline-none resize-none text-[15px] leading-relaxed text-ink placeholder:text-[#8a8a8a] disabled:opacity-60"
-          />
-          <div className="mt-1.5 flex items-center justify-between gap-4">
-            <span className="hidden sm:block text-[11px] text-[#7a7a7a]">Enter to send · Shift + Enter for a new line</span>
-            <button
-              type="button"
-              disabled={aiBusy || !aiInput.trim()}
-              onClick={() => handleAiSubmit(aiInput)}
-              className="btn-ink !h-9 !px-5 ml-auto disabled:!opacity-35 disabled:cursor-default"
-            >
-              Ask
-            </button>
-          </div>
-        </div>
-        {aiBusy && (
-          <p className="mt-3 flex items-center gap-2 text-xs text-ink-muted">
-            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-            {aiStatusText}
-          </p>
-        )}
-        {aiError && <p className="mt-3 text-xs text-red-700">{aiError}</p>}
-      </section>
-
-      {/* Lightbox — fixed overlay, rendered at panel root to avoid clipping */}
-      {lightboxOpen && (
-        <Lightbox
-          images={lightboxImages}
-          fallbackImages={lightboxFallbackImages}
-          attributions={lightboxAttributions}
-          index={lightboxIndex}
-          onClose={() => setLightboxOpen(false)}
-          onChange={setLightboxIndex}
+      {opened && details && (
+        <StopDetails
+          activity={opened}
+          destination={destination}
+          transit={transit}
+          onNoteChange={(note) => handleNoteChange(details.day, details.index, note)}
+          onClose={() => setDetails(null)}
         />
       )}
     </div>

@@ -1,9 +1,10 @@
 // src/components/Layout/PageContainer.tsx
 "use client";
 
-import React from "react";
+import React, { useCallback, useState } from "react";
 import Header from "../Header/Header";
 import { useScrollFade } from "@/lib/useScrollFade";
+import HomeMosaic from "../Home/HomeMosaic";
 
 type AppStage = "initial" | "routes" | "details";
 
@@ -17,6 +18,8 @@ interface PageContainerProps {
   onTabChange?: (tab: string) => void;
   isGuest?: boolean;
   onAuthNavigate?: (path: "/auth/login" | "/auth/register") => void;
+  /** The wizard is on its first step: show the opening mosaics behind it */
+  opening?: boolean;
 }
 
 const PageContainer: React.FC<PageContainerProps> = ({
@@ -29,15 +32,20 @@ const PageContainer: React.FC<PageContainerProps> = ({
   onTabChange,
   isGuest = false,
   onAuthNavigate,
+  opening = false,
 }) => {
   const showSidebar = activeTab !== "Favorites" && stage !== "details";
-  // The itinerary page scrolls as a whole on wide screens (the header scrolls away;
+  // The itinerary page scrolls as a whole, phones included (the header scrolls away);
   // every other view keeps a fixed-height layout
   const pageScroll = stage === "details" && activeTab !== "Favorites";
-  const wizardScrollRef = useScrollFade<HTMLDivElement>();
+  const fadeRef = useScrollFade<HTMLDivElement>();
+  // the wizard's scroll area, also followed by the opening mosaics
+  const [wizardEl, setWizardEl] = useState<HTMLDivElement | null>(null);
+  const wizardScrollRef = useCallback((el: HTMLDivElement | null) => { fadeRef(el); setWizardEl(el); }, [fadeRef]);
+  const mosaics = opening && showSidebar && stage === "initial";
 
   return (
-    <div className={`h-screen overflow-hidden bg-white text-ink flex flex-col ${pageScroll ? "md:h-auto md:min-h-screen md:overflow-visible" : ""}`}>
+    <div className={`relative bg-white text-ink flex flex-col ${pageScroll ? "min-h-screen" : "h-screen overflow-hidden"}`}>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:bg-ink focus:text-white focus:px-4 focus:py-2 focus:text-[13px]"
@@ -51,14 +59,16 @@ const PageContainer: React.FC<PageContainerProps> = ({
         onTabChange={onTabChange}
         isGuest={isGuest}
         onAuthNavigate={onAuthNavigate}
+        transparent={mosaics}
       />
+      {mosaics && <HomeMosaic scrollEl={wizardEl} />}
 
       <main
         id="main-content"
         tabIndex={-1}
-        className={`focus:outline-none flex-1 min-h-0 flex gap-10 px-5 pb-6 lg:px-12 overflow-x-hidden ${
-          activeTab === "Favorites" ? "overflow-y-auto items-start" : "overflow-hidden items-stretch"
-        } ${pageScroll ? "md:overflow-visible md:overflow-x-clip" : ""}`}
+        className={`relative z-[1] focus:outline-none flex-1 min-h-0 flex gap-10 px-5 pb-6 lg:px-12 ${
+          pageScroll ? "overflow-x-clip" : activeTab === "Favorites" ? "overflow-x-hidden overflow-y-auto items-start" : "overflow-x-hidden overflow-hidden items-stretch"
+        }`}
       >
         {showSidebar && stage === "initial" && (
           // First step of planning: the wizard fills the page, centered on white

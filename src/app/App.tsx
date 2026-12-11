@@ -9,13 +9,13 @@ import PreferenceForm from "../components/Sidebar/PreferenceForm";
 import TripWizard, { type DestinationPhoto } from "../components/Wizard/TripWizard";
 import GenerateButton from "../components/Sidebar/GenerateButton";
 import { RouteList } from "../components/RouteSelection";
-import ItineraryPanel from "../components/MainPanel/ItineraryPanel";
+import ItineraryPanel, { legKey, type ReadingSpot } from "../components/MainPanel/ItineraryPanel";
 import MapView from "../components/MainPanel/MapView";
-import PhotoViewer, { type PhotoViewState } from "../components/MainPanel/PhotoViewer";
-import RouteOpening, { type OpeningHighlight } from "../components/MainPanel/RouteOpening";
+import MapOverlay from "../components/MainPanel/MapOverlay";
+import { formatDateSpan } from "@/lib/format";
 import { usePhotoTone } from "@/lib/photoTone";
 import { useScrollFade } from "@/lib/useScrollFade";
-import { useDayRoute } from "@/lib/travelTimes";
+import { useTripRoutes, type Leg } from "@/lib/travelTimes";
 import { DayItinerary, Location } from "../types/itinerary";
 import { RouteOption } from "@/types/routes";
 import { useToast, ToastContainer } from "../components/UI";
@@ -54,7 +54,7 @@ const App: React.FC = () => {
     arrivalTime: "afternoon",
     departureTime: "afternoon",
     budget: "",
-    travelers: "2",
+    travelers: "", // nothing chosen until the traveller picks
     travelType: [],
     transportation: [],
     activityIntensity: "moderate",
@@ -62,6 +62,8 @@ const App: React.FC = () => {
   });
 
   const [smartSearchQuery, setSmartSearchQuery] = useState("");
+  // Which wizard step is showing: the first one has the opening mosaics behind it
+  const [wizardStep, setWizardStep] = useState(0);
   // The trip's photo (see ensureDestinationPhoto below)
   const [destinationPhoto, setDestinationPhoto] = useState<DestinationPhoto | null>(null);
   const photoRequestFor = useRef<string | null>(null);
@@ -80,7 +82,7 @@ const App: React.FC = () => {
 
   // ⭐ Highlighted day (for map display) ⭐
   const [highlightedDay, setHighlightedDay] = useState<number | null>(null);
-  const [highlightedLocation, setHighlightedLocation] =
+  const [, setHighlightedLocation] =
     useState<Location | null>(null);
 
   // ⭐ Favorites feature state ⭐
@@ -588,46 +590,13 @@ const App: React.FC = () => {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [showToast]);
 
-  // ⭐ Handle clicking on a day's itinerary ⭐
-  const handleDayClick = useCallback((dayNumber: number) => {
-    // Clear location detail popup and bring the map back
-    setHighlightedLocation(null);
-    setPhotoView(null);
-
-    openPaneForDay();
-
-    // If clicking 0 (header), reset to show all locations
-    if (dayNumber === 0) {
-      setHighlightedDay(null);
-    } else {
-      setHighlightedDay(dayNumber);
-    }
-    // Scroll to map logic can be added here
-  }, []);
-
-  // ⭐ Handle clicking an activity card ⭐
-  const handleCardClick = useCallback((location: Location) => {
-    setPhotoView(null);
-    setHighlightedLocation((prev) => {
-      if (
-        prev &&
-        prev.name === location.name &&
-        prev.latitude === location.latitude &&
-        prev.longitude === location.longitude
-      ) {
-        return null;
-      }
-      return location;
-    });
-  }, []);
-
-  // Title and one-line subtitle for the itinerary page
+  // Title, dates and cover for the itinerary page
   const selectedRoute = routeOptions.find((r) => r.id === selectedRouteId);
   // Colour field behind the itinerary title: a pale tone of the route's cover photo
   const heroTone = usePhotoTone(selectedRoute?.coverImageUrl ?? destinationPhoto?.url ?? null);
   // Inner scroll areas fade at the edge where there's more (scrollbars are hidden)
   const sidebarScrollRef = useScrollFade<HTMLDivElement>();
-  const listScrollRef = useScrollFade<HTMLDivElement>();
+  // The route list's trip line: "Lisbon, Portugal, Dec 10 — Dec 12"
   const routeSubtitle = (() => {
     const fmt = (s: string) =>
       new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -637,39 +606,16 @@ const App: React.FC = () => {
     }
     return selectedRoute ? `${selectedRoute.days} ${selectedRoute.days === 1 ? "day" : "days"}` : undefined;
   })();
-
-  // The map follows the edited trip (drags, removals, AI changes), not the
-  // itinerary as first opened
-  const liveItinerary = routeOptions.find((r) => r.id === selectedRouteId)?.itinerary ?? itinerary;
-
-  // The opening spread: up to four of the trip's own photos, one per stop
-  const openingHighlights: OpeningHighlight[] = useMemo(() => {
-    const seen = new Set<string>();
-    const out: OpeningHighlight[] = [];
-    for (const d of liveItinerary ?? []) {
-      for (const [index, a] of d.activities.entries()) {
-        const key = a.imageUrl?.split("?")[0];
-        if (!a.imageUrl || !key || seen.has(key)) continue;
-        seen.add(key);
-        out.push({ title: a.title, url: a.imageUrl, credit: a.imageAttribution ?? null, day: d.day, index });
-        if (out.length === 4) return out;
-      }
-    }
-    return out;
-  }, [liveItinerary]);
-  // A highlight in the opening: open that stop in the list and bring it into view
-  const openHighlightStop = (h: OpeningHighlight) => {
-    if (h.day == null || h.index == null) return;
-    const el = document.getElementById(`stop-${h.day}-${h.index}`);
-    const row = el?.querySelector<HTMLElement>("[aria-expanded]");
-    if (row?.getAttribute("aria-expanded") === "false") row.click();
-    window.setTimeout(() => el?.scrollIntoView({ behavior: "smooth", block: "start" }), 480);
-  };
-  const openingProps = selectedRoute
+  // The itinerary page's: "Lisbon, December 10 to 12"
+  const routeDates = (() => {
+    const city = preferences.destination.split(",")[0].trim();
+    const span = preferences.travelStartDate ? formatDateSpan(preferences.travelStartDate, preferences.travelEndDate) : "";
+    return [city, span].filter(Boolean).join(", ") || routeSubtitle;
+  })();
+  const headerProps = selectedRoute
     ? {
         title: selectedRoute.title,
-        subtitle: routeSubtitle,
-        lede: selectedRoute.description,
+        subtitle: routeDates,
         coverUrl: selectedRoute.coverImageUrl ?? destinationPhoto?.url ?? null,
         coverCredit: selectedRoute.coverImageUrl
           ? selectedRoute.coverImageAttribution ?? null
@@ -677,37 +623,22 @@ const App: React.FC = () => {
           ? { photographerName: destinationPhoto.photographerName, photographerUrl: destinationPhoto.photographerUrl }
           : null,
         tone: heroTone,
-        highlights: openingHighlights,
-        onHighlightClick: openHighlightStop,
         onBack: handleBackToRoutes,
         isFavorite: favoriteRoutes.has(selectedRoute.id),
         onToggleFavorite: () => toggleFavorite(selectedRoute.id),
       }
     : null;
 
+  // The map follows the edited trip (drags, removals, AI changes), not the
+  // itinerary as first opened
+  const liveItinerary = routeOptions.find((r) => r.id === selectedRouteId)?.itinerary ?? itinerary;
+
   // ⭐ Currently displayed locations (based on selected day) ⭐
   const displayedLocations = useMemo(() => {
     const itinerary = liveItinerary;
     if (!itinerary || itinerary.length === 0) return [];
-
-    if (highlightedDay !== null) {
-      // Only show locations for the selected day
-      const day = itinerary.find((d) => d.day === highlightedDay);
-      if (!day) return [];
-
-      return day.activities
-        .map((activity) => ({
-          name: activity.title,
-          latitude: activity.latitude || 0,
-          longitude: activity.longitude || 0,
-          description: activity.description,
-          imageUrl: activity.imageUrl,
-        }))
-        .filter((loc) => loc.latitude !== 0 && loc.longitude !== 0);
-    }
-
-    // Show all locations
-    return itinerary
+    const days = highlightedDay !== null ? itinerary.filter((d) => d.day === highlightedDay) : itinerary;
+    return days
       .flatMap((day) =>
         day.activities.map((activity) => ({
           name: activity.title,
@@ -720,122 +651,77 @@ const App: React.FC = () => {
       .filter((loc) => loc.latitude !== 0 && loc.longitude !== 0);
   }, [liveItinerary, highlightedDay]);
 
-  // A single day selected: its route, travel times and a one-line summary
-  const singleDay = highlightedDay !== null && highlightedDay > 0;
-  const dayRoute = useDayRoute(singleDay ? displayedLocations : [], (preferences.transportation as string[]).includes("car"));
+  // Travel between consecutive stops, for every day: the line between stops on
+  // the page, and the day's route on the map
+  const tripStops = useMemo(
+    () =>
+      (liveItinerary ?? []).map((d) =>
+        d.activities
+          .filter((a) => a.latitude && a.longitude)
+          .map((a) => ({ latitude: a.latitude as number, longitude: a.longitude as number }))
+      ),
+    [liveItinerary]
+  );
+  const tripRoutes = useTripRoutes(stage === "details" ? tripStops : [], (preferences.transportation as string[]).includes("car"));
+  const tripLegs = useMemo(() => {
+    const legs = new Map<string, Leg>();
+    tripStops.forEach((stops, di) => {
+      tripRoutes[di]?.legs.forEach((leg, i) => {
+        if (leg) legs.set(legKey(stops[i], stops[i + 1]), leg);
+      });
+    });
+    return legs;
+  }, [tripStops, tripRoutes]);
+
+  // The day being read: its route on the map, and its label
+  const singleDay = highlightedDay !== null;
+  const dayIndex = singleDay ? (liveItinerary ?? []).findIndex((d) => d.day === highlightedDay) : -1;
+  const dayRoute = dayIndex >= 0 ? tripRoutes[dayIndex] ?? null : null;
   const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
-  const mapSummary = singleDay
-    ? {
-        title: `Day ${ROMAN[(highlightedDay ?? 1) - 1] ?? highlightedDay} · ${displayedLocations.length} ${displayedLocations.length === 1 ? "stop" : "stops"}`,
-        detail: dayRoute && dayRoute.totalKm > 0
-          ? `${dayRoute.totalKm.toFixed(1)} km · ${dayRoute.movingMin} min moving`
-          : undefined,
-      }
-    : displayedLocations.length > 0
-    ? { title: `Whole trip · ${displayedLocations.length} stops`, detail: "Choose a day to see its route" }
-    : null;
+  const mapLabel = singleDay
+    ? `Day ${ROMAN[(highlightedDay ?? 1) - 1] ?? highlightedDay}, ${displayedLocations.length} ${displayedLocations.length === 1 ? "stop" : "stops"}`
+    : "Whole trip";
+  const dayDirections =
+    singleDay && displayedLocations.length > 0
+      ? `https://www.google.com/maps/dir/${displayedLocations.map((l) => `${l.latitude},${l.longitude}`).join("/")}`
+      : null;
 
-  // Right-hand pane: the map, or a stop's photos when one is opened
-  const [photoView, setPhotoView] = useState<PhotoViewState | null>(null);
+  // Browser tab title: "<view> - Gaia"
   useEffect(() => {
-    if (stage !== "details") setPhotoView(null);
-  }, [stage]);
-  // Right-hand pane on wide screens (map, or a stop's photos). Closed by default.
-  //  - choosing a day opens it
-  //  - opening a stop opens it, and closing that stop closes it again
-  //  - once the traveller closes it with the icon, opening stops won't reopen it
-  //    (choosing a day or the icon will)
-  type PaneOrigin = "intro" | "stop" | "user" | null;
-  const [paneOpen, setPaneOpenState] = useState(false);
-  const pane = useRef<{ open: boolean; origin: PaneOrigin; userClosed: boolean }>({ open: false, origin: null, userClosed: false });
-  const setPane = (open: boolean, origin: PaneOrigin = null) => {
-    pane.current.open = open;
-    pane.current.origin = open ? origin : null;
-    setPaneOpenState(open);
-  };
-  const isWide = () => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+    const view =
+      activeTab === "Favorites" ? "Saved"
+      : stage === "details" ? "Itinerary"
+      : stage === "routes" ? "Routes"
+      : "Home";
+    document.title = `${view} - Gaia`;
+  }, [stage, activeTab]);
 
-  // Opening a route: the map pane starts open on wide screens, beside the overview
-  // and the days. (mapTimers is kept for any future timed behaviour.)
-  const mapTimers = useRef<number[]>([]);
-  const stopMapIntro = () => {
-    mapTimers.current.forEach((t) => window.clearTimeout(t));
-    mapTimers.current = [];
-  };
-  useEffect(() => {
-    if (stage !== "details" || !selectedRouteId) return;
-    pane.current.userClosed = false;
-    setPane(isWide(), "user");
-    return () => stopMapIntro();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, selectedRouteId]);
-
-  // A day chosen (day tabs or a day's heading): show it on the map
-  // Phones: the map folds into a slim bar under the list; tap (or pick a day) to open it
-  const [phoneMapOpen, setPhoneMapOpen] = useState(false);
-  useEffect(() => { setPhoneMapOpen(false); }, [selectedRouteId]);
-
-  const openPaneForDay = () => {
-    if (!isWide()) setPhoneMapOpen(true);
-    stopMapIntro();
-    pane.current.userClosed = false;
-    setPane(true, "user");
-  };
-
-  // A stop opened or closed in the list
-  const handleStopOpenChange = (open: boolean) => {
-    stopMapIntro();
-    setPhotoView(null);
-    const p = pane.current;
-    if (open) {
-      if (p.open) {
-        if (p.origin === "intro") p.origin = "stop";
-      } else if (!p.userClosed && isWide()) {
-        setPane(true, "stop");
-      }
-    } else if (p.open && p.origin === "stop") {
-      setPane(false);
-    }
-  };
-
-  // Scrolling: the overview shows the whole trip, a day's section shows that day
-  const handleVisibleDay = useCallback((day: number) => {
-    setHighlightedLocation(null);
-    setHighlightedDay(day === 0 ? null : day);
+  // Reading the itinerary: the map shows the day in view (the whole trip above
+  // the first day) and marks the stop being read
+  const [reading, setReading] = useState<ReadingSpot>({ day: null, index: null });
+  const handleReading = useCallback((spot: ReadingSpot) => {
+    setReading(spot);
+    setHighlightedDay(spot.day);
   }, []);
+  const activeLocation = useMemo(() => {
+    if (reading.day == null || reading.index == null) return null;
+    const a = (liveItinerary ?? []).find((d) => d.day === reading.day)?.activities[reading.index];
+    return a?.latitude && a?.longitude ? { name: a.title, latitude: a.latitude, longitude: a.longitude } : null;
+  }, [reading, liveItinerary]);
 
-  // The icon in the header's day index
-  const togglePane = () => {
-    stopMapIntro();
-    setPhotoView(null);
-    if (pane.current.open) {
-      pane.current.userClosed = true;
-      setPane(false);
-    } else {
-      pane.current.userClosed = false;
-      setPane(true, "user");
-    }
-  };
+  // The map full screen ("Larger map", or the map bar on phones)
+  const [bigMap, setBigMap] = useState(false);
+  useEffect(() => {
+    if (stage !== "details") setBigMap(false);
+  }, [stage]);
+  const closeBigMap = useCallback(() => setBigMap(false), []);
 
-  // A marker clicked on the map: open that stop's row in the list
+  // A marker clicked on the map: bring that stop into view
   const [focusStop, setFocusStop] = useState<{ name: string; latitude: number; longitude: number; nonce: number } | null>(null);
   const handleMarkerClick = useCallback((location: Location) => {
-    stopMapIntro(); // they're using the map: keep it open
-    if (pane.current.origin === "intro") pane.current.origin = "user";
-    setHighlightedLocation(location);
+    setBigMap(false);
     setFocusStop({ name: location.name, latitude: location.latitude, longitude: location.longitude, nonce: Date.now() });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const openPhotosInPane = (view: PhotoViewState) => {
-    // Phones have no side pane: use the fullscreen viewer
-    if (!isWide()) return false;
-    stopMapIntro();
-    if (!pane.current.open) setPane(true, "stop");
-    else if (pane.current.origin === "intro") pane.current.origin = "stop";
-    setPhotoView(view);
-    return true;
-  };
 
   // Sidebar photo: the trip's own photo when it matches the current destination,
   // else the first route's cover
@@ -894,6 +780,7 @@ const App: React.FC = () => {
         setDestinationPhoto(photo);
       }}
       onDestinationConfirmed={ensureDestinationPhoto}
+      onStepChange={setWizardStep}
     />
   );
 
@@ -946,97 +833,42 @@ const App: React.FC = () => {
 
       {stage === "details" && (
         <>
-        {/* Wide screens: the trip's opening spread, full width, above everything */}
-        {openingProps && (
-          <div className="hidden md:block md:-mx-5 lg:-mx-12">
-            <RouteOpening {...openingProps} layout="spread" />
-          </div>
-        )}
-        {/* Wide screens: the page itself scrolls; list and pane are both half width and
-            never resize. Opening slides the list from the centre to the left and the pane
-            in from the right (transform only, so the map isn't redrawn on every frame).
-            Phones keep a fixed layout: the list scrolls above a short map. */}
-        <div className="relative flex flex-col gap-3 h-full min-h-0 md:block md:h-auto">
-          <div
-            className={`flex-1 min-h-0 min-w-0 bg-white overflow-hidden flex flex-col md:block md:overflow-visible md:w-[calc(50%-20px)] md:transition-transform md:duration-700 md:ease-editorial ${paneOpen ? "md:translate-x-0" : "md:translate-x-[calc(50%+20px)]"}`}
-          >
-            <div ref={listScrollRef} className="flex-1 overflow-y-auto pr-3 pb-6 scroll-fade md:overflow-visible md:pr-0 md:pb-16 md:[mask-image:none] md:[-webkit-mask-image:none]">
-              <div>
-              {error && (
-                <p className="text-red-500 text-center py-8">Error: {error}</p>
-              )}
-              {!error && itinerary.length > 0 && selectedRouteId && (
-                <ItineraryPanel
-                  itinerary={itinerary}
-                  onActivityClick={handleCardClick}
-                  onDayClick={handleDayClick}
-                  highlightedDay={highlightedDay}
-                  routeId={selectedRouteId}
-                  isFavorite={favoriteRoutes.has(selectedRouteId)}
-                  onToggleFavorite={() => toggleFavorite(selectedRouteId)}
-                  onBackToRoutes={handleBackToRoutes}
-                  destination={preferences.destination}
-                  transportationModes={preferences.transportation}
-                  userId={currentUserId}
-                  onSave={handleSaveItinerary}
-                  isSaving={false}
-                  onDraftChange={handleItineraryDraft}
-                  onOpenPhotos={openPhotosInPane}
-                  routeTitle={selectedRoute?.title}
-                  routeSubtitle={routeSubtitle}
-                  focusStop={focusStop}
-                  paneOpen={paneOpen}
-                  onTogglePane={togglePane}
-                  onStopOpenChange={handleStopOpenChange}
-                  opening={openingProps ? <RouteOpening {...openingProps} layout="stack" /> : undefined}
-                  onVisibleDayChange={handleVisibleDay}
-                />
-              )}
-              </div>
-            </div>
-          </div>
-
-          <div
-            className={`${phoneMapOpen ? "h-[46vh] pb-4" : "h-11 pb-0"} transition-[height] duration-500 ease-editorial md:absolute md:inset-y-0 md:right-0 md:h-auto md:w-[calc(50%-20px)] min-h-0 min-w-0 bg-white overflow-hidden flex flex-col md:block md:overflow-visible md:pb-0 md:transition-[transform,opacity] md:duration-700 md:ease-editorial ${paneOpen ? "md:translate-x-0 md:opacity-100" : "md:translate-x-[calc(100%+40px)] md:opacity-0 md:pointer-events-none"}`}
-          >
-            {/* Phones: the folded map is a slim bar; tap to open or close it */}
-            <button
-              type="button"
-              onClick={() => setPhoneMapOpen((o) => !o)}
-              aria-expanded={phoneMapOpen}
-              className="md:hidden flex-shrink-0 h-11 flex items-center justify-between gap-4 border-t border-ink text-left"
-            >
-              <span className="font-display text-[17px] text-ink truncate">{mapSummary?.title ?? "Map"}</span>
-              <span className="text-xs tracking-[0.06em] uppercase text-ink-muted flex-shrink-0">{phoneMapOpen ? "Fold map" : "Open map"}</span>
-            </button>
-            {/* Stays in view under the slim index bar while the page scrolls */}
-            <div className="relative flex-1 min-h-0 md:sticky md:top-16 md:h-[calc(100vh-88px)]">
-              {/* The map stays mounted underneath so it keeps its position */}
-              <div
-                className={`absolute inset-0 bg-surface-dim transition-opacity duration-500 ease-editorial ${photoView ? "opacity-0 pointer-events-none" : "opacity-100"}`}
-                aria-hidden={photoView ? true : undefined}
-              >
-                <MapView
-                  locations={displayedLocations}
-                  highlightedLocation={highlightedLocation}
-                  dayRoute={singleDay ? dayRoute : null}
-                  numbered={singleDay}
-                  summary={mapSummary}
-                  onMarkerClick={handleMarkerClick}
-                />
-              </div>
-              {photoView && (
-                <div className="absolute inset-0 animate-card-enter">
-                  <PhotoViewer
-                    view={photoView}
-                    onIndexChange={(index) => setPhotoView((v) => (v ? { ...v, index } : v))}
-                    onBack={() => setPhotoView(null)}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
+        {/* The list holds still on the left (wide screens) while the stops scroll on
+            the right; each stop carries a small map that opens the full one */}
+        <div className="pb-16">
+          {error && (
+            <p className="text-red-500 text-center py-8">Error: {error}</p>
+          )}
+          {!error && itinerary.length > 0 && selectedRouteId && (
+            <ItineraryPanel
+              itinerary={itinerary}
+              routeId={selectedRouteId}
+              destination={preferences.destination}
+              transportationModes={preferences.transportation}
+              userId={currentUserId}
+              onSave={handleSaveItinerary}
+              isSaving={false}
+              onDraftChange={handleItineraryDraft}
+              focusStop={focusStop}
+              onReadingChange={handleReading}
+              legs={tripLegs}
+              intro={headerProps ?? undefined}
+              onOpenMap={(day) => { setHighlightedDay(day); setBigMap(true); }}
+            />
+          )}
         </div>
+        {bigMap && (
+          <MapOverlay label={mapLabel} directionsUrl={dayDirections} onClose={closeBigMap}>
+            <MapView
+              quiet
+              locations={displayedLocations}
+              highlightedLocation={null}
+              dayRoute={dayRoute}
+              activeLocation={activeLocation}
+              onMarkerClick={handleMarkerClick}
+            />
+          </MapOverlay>
+        )}
         </>
       )}
     </div>
@@ -1052,6 +884,7 @@ const App: React.FC = () => {
         isGuest={sessionStatus === "unauthenticated"}
         onAuthNavigate={(path) => goToAuth(path)}
         stage={stage}
+        opening={wizardStep === 0}
         activeTab={activeTab}
         onTabChange={handleTabChange}
       />

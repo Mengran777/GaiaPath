@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Byzantine mosaic, home background</title>
+<!-- Design mockup only (not used by the app). A statue photo is cut out by colour, then laid as
+     Byzantine smalti: tesserae following the form, a lapis contour, and a gold apse whose rows
+     follow its arch. The pointer is a light (A) or lays gold leaf (C). -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--muted:#6b6b6b}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  .page{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:72px 1fr;pointer-events:none}
+  .page button,.page input{pointer-events:auto}
+  header{display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .logo{font:400 22px "Newsreader",serif}
+  nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}nav b{font-weight:400;color:var(--ink)}
+  .ask{align-self:center;justify-self:start;margin-left:max(48px,11vw);text-align:center;width:min(440px,90vw);margin-top:-8vh}
+  .step{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  h1{font:400 48px/1.04 "Newsreader",serif;letter-spacing:-.01em;text-transform:uppercase;margin-top:14px}
+  input{width:100%;margin-top:36px;border:0;border-bottom:1px solid rgba(17,17,17,.2);font:400 26px "Newsreader",serif;text-align:center;padding:8px 0;outline:0;background:transparent}
+  input:focus{border-color:var(--ink)}input:focus::placeholder{color:transparent}
+  .next{margin-top:44px;background:var(--ink);color:#fff;border:0;height:48px;padding:0 32px;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  @media (max-width:900px){.ask{justify-self:center;margin-left:0}}
+
+  /* review controls, not part of the design */
+  .rev{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;background:#111;color:#bbb;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;padding:4px;font-size:13px;white-space:nowrap;width:max-content;max-width:calc(100vw - 32px)}
+  .rev button{background:none;border:0;color:inherit;font:inherit;padding:8px 13px;cursor:pointer}.rev button.on{background:#fff;color:#111}
+  .rev i{width:1px;background:#444;margin:6px 5px}
+  /* embedded in another mockup: only the mosaic, on a transparent page */
+  body.embed{background:transparent}body.embed .page,body.embed .rev,body.embed .credit{display:none}
+  .credit{position:fixed;right:16px;bottom:22px;z-index:5;font-size:11px;color:var(--muted)}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="page">
+  <header><span class="logo">GAIA</span><nav><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+  <div class="ask">
+    <p class="step">Step 1 of 4</p>
+    <h1>Where will<br>you wander?</h1>
+    <input placeholder="Name a city, or choose one below…" aria-label="Destination">
+    <button class="next">Next</button>
+  </div>
+</div>
+<div class="rev" role="group" aria-label="Compare">
+  <button data-mode="gild">C 描金</button><button data-mode="light">A 光随鼠标</button><i></i>
+  <button data-ground="none">只有人物</button><button data-ground="halo">金色光环</button><button data-ground="aura">散金</button><button data-ground="fragment">金色残片</button><button data-ground="chryso">衣上描金</button><button data-ground="apse">金色拱龛</button><i></i>
+  <button data-rest="stone">静止：素坯</button><button data-rest="paper">静止：白纸压印</button><button data-rest="ghost">静止：隐入</button><i></i>
+  <button data-fade="idle">10秒后褪色</button><button data-fade="keep">保持</button><button data-fade="timed">边描边褪</button><i></i>
+  <button data-fig="athena">雅典娜</button><button data-fig="nike">胜利女神</button><button data-fig="column">罗马柱</button>
+</div>
+<p class="credit" id="credit"></p>
+
+<script>
+(() => {
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.body.classList.add('embed');
+// An Ionic column in marble, modelled on a canvas (no photo needed): a lit cylinder with flutes,
+// the capital's volutes and egg-and-dart, an Attic base. Drawn on pure blue, which is cut away.
+function drawColumn() {
+  const W0 = 400, H0 = 2400, cx = W0 / 2;
+  const c = document.createElement('canvas'); c.width = W0; c.height = H0;
+  const g = c.getContext('2d');
+  const tone = v => `rgb(${v | 0},${(v * 0.975) | 0},${(v * 0.935) | 0})`;
+  const ink = a => `rgba(45,34,24,${a})`, lit = a => `rgba(255,251,242,${a})`;
+  g.fillStyle = '#0000ff'; g.fillRect(0, 0, W0, H0);
+  // a band lit from the left, as a cylinder is
+  const cyl = (x0, x1, y0, y1, lo = 92, hi = 240) => {
+    const gr = g.createLinearGradient(x0, 0, x1, 0);
+    gr.addColorStop(0, tone(lo)); gr.addColorStop(0.3, tone(hi)); gr.addColorStop(0.62, tone(hi * 0.84)); gr.addColorStop(1, tone(lo * 0.8));
+    g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  };
+  // a moulding that rounds outward: also lit from above, shadowed beneath
+  const torus = (x0, x1, y0, y1) => {
+    cyl(x0, x1, y0, y1);
+    const v = g.createLinearGradient(0, y0, 0, y1);
+    v.addColorStop(0, lit(0.25)); v.addColorStop(0.4, lit(0)); v.addColorStop(1, ink(0.38));
+    g.fillStyle = v; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  };
+  const hollow = (x0, x1, y0, y1) => {                        // a cove: dark at the top, light below
+    cyl(x0, x1, y0, y1, 70, 200);
+    const v = g.createLinearGradient(0, y0, 0, y1);
+    v.addColorStop(0, ink(0.45)); v.addColorStop(1, lit(0.1));
+    g.fillStyle = v; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  };
+  const fillet = (x0, x1, y) => { g.fillStyle = lit(0.5); g.fillRect(x0, y, x1 - x0, 2); g.fillStyle = ink(0.3); g.fillRect(x0, y + 2, x1 - x0, 2); };
+
+  // ── shaft: tapered, with twenty-four flutes of which thirteen face us ──
+  const top = 330, bot = 2170, wt = 228, wb = 256;
+  g.save(); g.beginPath(); g.moveTo(cx - wt / 2, top); g.lineTo(cx + wt / 2, top); g.lineTo(cx + wb / 2, bot); g.lineTo(cx - wb / 2, bot); g.closePath(); g.clip();
+  cyl(cx - wb / 2, cx + wb / 2, top, bot);
+  const n = 13;
+  for (let k = 0; k < n; k++) {
+    // each flute is a channel: its position round the cylinder foreshortens toward the edges
+    const a0 = -Math.PI / 2 + (k / n) * Math.PI, a1 = -Math.PI / 2 + ((k + 1) / n) * Math.PI;
+    const u0 = (Math.sin(a0) + 1) / 2, u1 = (Math.sin(a1) + 1) / 2, face = Math.cos((a0 + a1) / 2);
+    for (const [y0, y1] of [[top + 22, bot - 22]]) {
+      const xt0 = cx - wt / 2 + u0 * wt, xt1 = cx - wt / 2 + u1 * wt, xb0 = cx - wb / 2 + u0 * wb, xb1 = cx - wb / 2 + u1 * wb;
+      // inside the channel: shadow on the lit (left) wall, light on the far wall
+      const gr = g.createLinearGradient(xb0, 0, xb1, 0);
+      gr.addColorStop(0, ink(0.32 * face)); gr.addColorStop(0.45, ink(0.06 * face)); gr.addColorStop(0.85, lit(0.32 * face)); gr.addColorStop(1, lit(0.05));
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(xt0 + 2, y0); g.lineTo(xt1 - 2, y0); g.lineTo(xb1 - 2, y1); g.lineTo(xb0 + 2, y1); g.closePath(); g.fill();
+      // the rounded ends of the flute
+      g.fillStyle = ink(0.28 * face); g.beginPath(); g.ellipse((xt0 + xt1) / 2, y0, Math.max(0.5, (xt1 - xt0) / 2 - 2), 7, 0, Math.PI, 0); g.fill();
+      g.beginPath(); g.ellipse((xb0 + xb1) / 2, y1, Math.max(0.5, (xb1 - xb0) / 2 - 2), 7, 0, 0, Math.PI); g.fill();
+    }
+  }
+  g.restore();
+  // apophyge and fillet at the top and foot of the shaft
+  fillet(cx - wt / 2 - 4, cx + wt / 2 + 4, top - 4);
+  fillet(cx - wb / 2 - 4, cx + wb / 2 + 4, bot);
+
+  // ── capital ──
+  // astragal: bead and reel
+  torus(cx - 124, cx + 124, 306, 326);
+  for (let x = cx - 118; x < cx + 120; x += 18) {
+    g.fillStyle = ink(0.4); g.fillRect(x + 11, 307, 2, 18);
+    g.fillStyle = lit(0.35); g.beginPath(); g.ellipse(x + 5, 313, 4, 5, 0, 0, Math.PI * 2); g.fill();
+  }
+  // echinus: egg and dart
+  cyl(cx - 136, cx + 136, 250, 306, 96, 232);
+  for (let x = cx - 126; x < cx + 132; x += 28) {
+    g.fillStyle = ink(0.5); g.beginPath(); g.ellipse(x, 278, 12, 22, 0, 0, Math.PI * 2); g.fill();                       // the egg's shell
+    g.fillStyle = tone(226); g.beginPath(); g.ellipse(x - 1, 276, 8.5, 17, 0, 0, Math.PI * 2); g.fill();                   // the egg
+    g.fillStyle = lit(0.6); g.beginPath(); g.ellipse(x - 3, 271, 3.5, 8, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = ink(0.55); g.lineWidth = 2; g.beginPath(); g.moveTo(x + 14, 258); g.lineTo(x + 14, 302); g.stroke();  // the dart
+    g.beginPath(); g.moveTo(x + 10, 292); g.lineTo(x + 14, 302); g.lineTo(x + 18, 292); g.stroke();
+  }
+  // the volute band (canalis), its channel, and the two scrolls
+  torus(cx - 176, cx + 176, 206, 252);
+  g.fillStyle = ink(0.22); g.fillRect(cx - 170, 220, 340, 8);
+  g.fillStyle = lit(0.3); g.fillRect(cx - 170, 229, 340, 3);
+  for (const sd of [-1, 1]) {
+    const vx = cx + sd * 140, vy = 268, R = 54;
+    const rg = g.createRadialGradient(vx - sd * 14 - 6, vy - 16, 6, vx, vy, R);
+    rg.addColorStop(0, tone(248)); rg.addColorStop(0.7, tone(196)); rg.addColorStop(1, tone(120));
+    g.fillStyle = rg; g.beginPath(); g.arc(vx, vy, R, 0, Math.PI * 2); g.fill();
+    // the spiral, cut as a groove with a lit edge beside it, three turns into the eye
+    for (const [col, off, wdt] of [[ink(0.62), 0, 4.5], [lit(0.55), 3.5, 1.8]]) {
+      g.strokeStyle = col; g.lineWidth = wdt; g.beginPath();
+      for (let t = 0; t <= Math.PI * 6; t += 0.05) {
+        const r = R - 4 - t * 2.55 + off * 0.3, x = vx + sd * Math.cos(t + Math.PI) * r, y = vy + Math.sin(t + Math.PI) * r;
+        t ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    g.fillStyle = tone(110); g.beginPath(); g.arc(vx, vy, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = lit(0.6); g.beginPath(); g.arc(vx - 2, vy - 2, 2.5, 0, Math.PI * 2); g.fill();
+  }
+  // abacus with its small ovolo
+  cyl(cx - 186, cx + 186, 176, 206, 120, 246);
+  torus(cx - 192, cx + 192, 166, 178);
+  fillet(cx - 186, cx + 186, 204);
+
+  // ── Attic base: upper torus, fillets and scotia, lower torus, plinth ──
+  torus(cx - 140, cx + 140, 2172, 2210);
+  fillet(cx - 132, cx + 132, 2210);
+  hollow(cx - 128, cx + 128, 2214, 2240);
+  fillet(cx - 136, cx + 136, 2240);
+  torus(cx - 158, cx + 158, 2244, 2298);
+  cyl(cx - 172, cx + 172, 2298, 2400, 132, 238);
+  g.fillStyle = lit(0.4); g.fillRect(cx - 172, 2298, 344, 3);
+  g.fillStyle = ink(0.12); g.fillRect(cx - 172, 2394, 344, 6);
+  return c.toDataURL();
+}
+const FIGURES = {
+  // the column: modelled above, framing the goddesses at the edges of the page
+  column: { gen: drawColumn, isBg: (r, g, b) => b > 150 && r < 90 && g < 90, crop: [0, 0.068, 1, 1], layout: 'stand', palette: 'marble', cool: -1, ground: 'none', lift: 0.5 },
+  // Images supplied for this mockup (phone screenshots: crops leave out the phone's own UI)
+  // Athena of the Academy of Athens, full length against the sky
+  athena: { src: 'figures/athena-statue.webp', isBg: (r, g, b) => b > 110 && b > r + 40, crop: [0.04, 0.205, 0.86, 0.712], layout: 'stand', olive: true, ground: 'apse', calm: [0.6, 0.29, 0.17, 0.065] },   // calm: the aegis on her breast, softened so it reads as one plate
+  // The Winged Victory of Samothrace, side view on black
+  nike: { src: 'figures/nike-side.webp', isBg: (r, g, b) => r + g + b < 90, crop: [0.09, 0.2, 0.91, 0.8], layout: 'stand', scale: 0.88, ground: 'aura' },
+};
+const K = +(new URLSearchParams(location.search).get('k') || 1);   // tessera scale, for small embeds
+const FS = +(new URLSearchParams(location.search).get('fs') || 1); // figure scale, for small embeds
+const AW = +(new URLSearchParams(location.search).get('aw') || 1.18); // arch width against the figure
+const QS = new URLSearchParams(location.search);
+const NOSWEEP = QS.get('sweep') === '0';
+// cropped: the figure's height as a share of the frame and where her head sits; she runs off the bottom
+const FH = QS.has('fh') ? +QS.get('fh') : 0, FT = +(QS.get('ft') || 0.06);
+const SX = +(QS.get('sx') || 1);               // widen the figure (a stouter column)
+const GF = +(QS.get('gf') || 1);
+// the top of the frame can show more at rest (a capital in the corner of the screen): strength GT
+// at the very top, easing to GF by GY of the height
+const GT = QS.has('gt') ? +QS.get('gt') : 0, GY = +(QS.get('gy') || 0.16);
+const GL = +(QS.get('gl') || 0.022);            // how much of the stone's own light and shade the hidden relief keeps               // how much of the hidden relief shows (1 = as designed, less = fainter)     // no opening sweep: nothing shows until the pointer finds it
+const T = 4.6 * K;         // tessera pitch on the figure (finer, so tone and colour read)
+const TG = 5.6 * K;        // on the gold ground
+const TL = 4.1 * K;        // on the olive leaves
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+// Smalti: flesh and ivory for the figure, a few cool stones for the deepest shadows
+const FLESH = ['#241a1b', '#3b2a26', '#55403a', '#6b5a48', '#7e6a52', '#9a7a5f', '#b38a6c', '#c79c7d', '#d8b092', '#e4c3a6', '#eed3bb', '#f5e2cf', '#faeee2', '#fffaf3'].map(hex);
+// half-tones lean cool (green earth under the flesh), as in Byzantine faces
+const HALF_COOL = ['#6f6d55', '#878466'].map(hex);
+const SHADOW_COOL = ['#26304e', '#2f4a4a'].map(hex);
+const GOLD = ['#6a4206', '#85570c', '#a26f14', '#be881d', '#d49f27', '#e5b536', '#f0c74e', '#f7d873', '#fce8a0'].map(hex);
+const LEAF_TOP = ['#203a19', '#2a4a1f', '#355a26', '#41692d'].map(hex), LEAF_UNDER = ['#56743f', '#66854b', '#78955a'].map(hex);
+const LEAF_RIB = ['#a7b88a', '#b9c79c'].map(hex), CRIMSON_HI = hex('#b33a44');
+const BLACKS = ['#110e0d', '#171311', '#1d1815', '#241e1a'].map(hex), LINE_IVORY = ['#f3e6c8', '#ead9b3', '#fbf3e0'].map(hex);
+// colouring in, after the St Peter's mosaics: warm flesh, ivory and blue-grey drapery, rust, ochre;
+// drawn lines in dark umber rather than black, and no outline round the figure
+const FILL = {
+  ivory: ['#d6cebf', '#e1dacc', '#ebe5d9', '#f4f0e7'],
+  stone: ['#a39785', '#b4a996', '#c4baa9', '#d3cbbd'],
+  flesh: ['#bf9e88', '#cbab95', '#d7bba6', '#e2cab7'],
+  rust: ['#7f5444', '#916453', '#a37563', '#b48876'],
+  grey: ['#69706e', '#7c8381', '#909693', '#a5aaa6'],
+};
+for (const k in FILL) FILL[k] = FILL[k].map(hex);
+// marble in smalti: umber in the deep folds, warm greys, ivory on the lit ridges
+const MARBLE = ['#2b1f19', '#433026', '#5f4536', '#7a5f4c', '#957b66', '#ad9682', '#c3b09c', '#d6c7b4', '#e5dacb', '#f0e9de', '#f9f5ee'].map(hex);
+// the wreath: grey-green sage, close in value to the gold so it reads as one surface
+const SAGE_TOP = ['#66705b', '#6e7862', '#76806a'].map(hex), SAGE_UNDER = ['#87907a', '#929a85', '#9ca48f'].map(hex), STEM_BRONZE = ['#6e5c42', '#7a6749'].map(hex);
+const LINE_DARK = ['#3a2d26', '#45362d', '#514137'].map(hex);
+const STEM = ['#4e3a2a', '#6a4f36'].map(hex), OLIVE = ['#2f1d36', '#46284a', '#5b3560'].map(hex), OLIVE_HI = hex('#9b7fa0');
+const SILVER = hex('#d9d6cc'), LAPIS = hex('#1c2a55'), LAPIS2 = hex('#2c4384'), CRIMSON = hex('#8e2430'), IVORY = hex('#f4ede0'), WHITE = hex('#fffaf0'), UMBER = hex('#3a2822');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, tiles = [], img = null;
+let mode = 'gild', ground = 'apse', fig = 'athena', olives = 'off', restStyle = QS.get('rest') || 'stone';
+const ptr = { x: -1e4, y: -1e4, sx: -1e4, sy: -1e4, active: false, touched: false, t: 0 };
+// one sweep of gold across the figure when the page opens (set up in build)
+const intro = { t0: 0, ms: 2600, x0: 0, y0: 0, x1: 0, y1: 0 };
+// gilding: how many tesserae carry leaf, whether the rest has been filled in, and when it dulls
+let litCount = 0, done = false, fadeMode = 'idle';
+const IDLE_MS = 15000;          // the gold starts to dull after 15 s without the pointer moving
+const rnd = (a = 1) => (Math.random() - .5) * a;
+const pick = (arr, t) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(t * (arr.length - 1) + rnd(1.1))))];
+const any = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  if (img) build();
+}
+
+function build() {
+  if (W < 2 || H < 2) return;          // hidden (an embed on display:none): lay nothing until it has a size
+  const f = FIGURES[fig];
+  const [x0, y0, x1, y1] = f.crop;
+  const sw = img.naturalWidth * (x1 - x0), sh = img.naturalHeight * (y1 - y0);
+  const narrow = W <= 900;
+  let w, h, apseW;
+  if (f.layout === 'fly') { w = Math.min(W * (narrow ? 0.9 : 0.46), 780); h = w * sh / sw; apseW = w * 1.06; }
+  else { h = Math.min(H * 0.94, 980) * (f.scale ?? 1) * FS; w = h * sw / sh; if (w > W * 0.46 && !narrow) { w = W * 0.46; h = w * sh / sw; } else if (narrow && w > W * 0.78) { w = W * 0.78; h = w * sh / sw; } apseW = Math.min(w * AW, narrow ? W : W * 0.56); }
+  if (FH) { h = H * FH; w = h * sw / sh * SX; apseW = Math.min(w * AW, W); }
+  const cx = narrow ? W / 2 : Math.min(W - apseW / 2 - W * 0.035, W * 0.72);
+  const left = cx - w / 2, top = FH ? H * FT : f.layout === 'fly' ? H * 0.4 - h / 2 : H - h;
+  const cols = Math.ceil(w / T), rows = Math.ceil(h / T), S = 4;
+
+  // sample the picture at 4×4 per cell
+  const oc = document.createElement('canvas');
+  oc.width = cols * S; oc.height = rows * S;
+  const o = oc.getContext('2d', { willReadFrequently: true });
+  o.drawImage(img, img.naturalWidth * x0, img.naturalHeight * y0, sw, sh, 0, 0, oc.width, oc.height);
+  const px = o.getImageData(0, 0, oc.width, oc.height).data;
+  let pm = null;
+  if (f.poly) {
+    const mc = document.createElement('canvas'); mc.width = oc.width; mc.height = oc.height;
+    const m = mc.getContext('2d', { willReadFrequently: true });
+    const kx = oc.width / sw, ky = oc.height / sh, ox = img.naturalWidth * x0, oy = img.naturalHeight * y0, sc = img.naturalWidth / 1500;
+    m.beginPath(); f.poly.forEach(([X, Y], i) => { const a = (X * sc - ox) * kx, b = (Y * sc - oy) * ky; i ? m.lineTo(a, b) : m.moveTo(a, b); }); m.closePath();
+    m.fillStyle = '#000'; m.fill();
+    pm = m.getImageData(0, 0, mc.width, mc.height).data;
+  }
+  const N = cols * rows;
+  const cover = new Float32Array(N), lum = new Float32Array(N), white = new Float32Array(N);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let n = 0, l = 0, wh = 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = ((r * S + y) * oc.width + c * S + x) * 4, R = px[i], G = px[i + 1], B = px[i + 2];
+      if (pm ? pm[i + 3] > 127 : !f.isBg(R, G, B)) { n++; l += 0.3 * R + 0.59 * G + 0.11 * B; if (Math.min(R, G, B) > 205) wh++; }
+    }
+    cover[r * cols + c] = n / (S * S);
+    lum[r * cols + c] = n ? l / n : 0;
+    white[r * cols + c] = n ? wh / n : 0;
+  }
+  const at = (a, r, c) => (r < 0 || c < 0 || r >= rows || c >= cols ? 0 : a[r * cols + c]);
+  // soften the cut: blur the coverage, then threshold (smooth edges, no specks)
+  let mask = new Uint8Array(N);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let s = 0;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) s += at(cover, r + y, c + x) * (x || y ? 1 : 2);
+    mask[r * cols + c] = s / 10 > 0.5 ? 1 : 0;
+  }
+  // keep the figure itself: connected pieces at least a quarter the size of the largest
+  // (drops horses' ears, stars and stray specks at the edge of the crop)
+  {
+    // judged on the mask grown by two cells, so pieces parted by a drawn line still count as one
+    const grown = new Uint8Array(N);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (mask[r * cols + c]) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const rr = r + y, cc = c + x; if (rr >= 0 && cc >= 0 && rr < rows && cc < cols) grown[rr * cols + cc] = 1; }
+    const lab = new Int32Array(N).fill(-1), sizes = [];
+    for (let i = 0; i < N; i++) {
+      if (!grown[i] || lab[i] >= 0) continue;
+      const id = sizes.length, stack = [i]; lab[i] = id; let n = 0;
+      while (stack.length) {
+        const j = stack.pop(); n++;
+        const r = (j / cols) | 0, c = j % cols;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const rr = r + dr, cc = c + dc, k = rr * cols + cc;
+          if (rr >= 0 && cc >= 0 && rr < rows && cc < cols && grown[k] && lab[k] < 0) { lab[k] = id; stack.push(k); }
+        }
+      }
+      sizes.push(n);
+    }
+    const big = Math.max(0, ...sizes);
+    for (let i = 0; i < N; i++) if (mask[i] && sizes[lab[i]] < big * 0.08) mask[i] = 0;
+  }
+  if (f.blackfigure) {
+    // close (grow then shrink by a cell) so lines that touch the outline don't open it
+    const grow = (m) => { const o = new Uint8Array(N); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let v = 0; for (let y = -1; y <= 1 && !v; y++) for (let x = -1; x <= 1; x++) if (at(m, r + y, c + x)) { v = 1; break; } o[r * cols + c] = v; } return o; };
+    const shrink = (m) => { const o = new Uint8Array(N); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let v = 1; for (let y = -1; y <= 1 && v; y++) for (let x = -1; x <= 1; x++) if (!at(m, r + y, c + x)) { v = 0; break; } o[r * cols + c] = v; } return o; };
+    mask = shrink(grow(mask));
+    // anything not reachable from the border is inside the figure
+    const out = new Uint8Array(N), stack = [];
+    for (let c = 0; c < cols; c++) for (const r of [0, rows - 1]) if (!mask[r * cols + c]) { out[r * cols + c] = 1; stack.push(r * cols + c); }
+    for (let r = 0; r < rows; r++) for (const c of [0, cols - 1]) if (!mask[r * cols + c] && !out[r * cols + c]) { out[r * cols + c] = 1; stack.push(r * cols + c); }
+    while (stack.length) {
+      const j = stack.pop(), r = (j / cols) | 0, c = j % cols;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const rr = r + dr, cc = c + dc, k = rr * cols + cc;
+        if (rr >= 0 && cc >= 0 && rr < rows && cc < cols && !mask[k] && !out[k]) { out[k] = 1; stack.push(k); }
+      }
+    }
+    // enclosed pale areas: small ones are the gaps between drawn lines (filled), large ones are
+    // open space the figure frames, like between a bow and its string (left as background)
+    const seen = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (out[i] || mask[i] || seen[i]) continue;
+      const part = [i], st = [i]; seen[i] = 1;
+      while (st.length) {
+        const j = st.pop(), r = (j / cols) | 0, c = j % cols;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const rr = r + dr, cc = c + dc, k = rr * cols + cc;
+          if (rr >= 0 && cc >= 0 && rr < rows && cc < cols && !mask[k] && !out[k] && !seen[k]) { seen[k] = 1; part.push(k); st.push(k); }
+        }
+      }
+      if (part.length < 90) for (const k of part) mask[k] = 1;
+    }
+  }
+  // tones: smoothed luminance inside the figure, stretched to its own range
+  const sm = new Float32Array(N), vals = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!mask[r * cols + c]) continue;
+    let s = 0, n = 0;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (at(mask, r + y, c + x)) { s += at(lum, r + y, c + x); n++; }
+    sm[r * cols + c] = s / n; vals.push(s / n);
+  }
+  vals.sort((a, b) => a - b);
+  const lo = vals[Math.floor(vals.length * 0.03)] ?? 0, hi = vals[Math.floor(vals.length * 0.985)] ?? 255;
+  const tone0 = (r, c) => Math.max(0, Math.min(1, (at(sm, r, c) - lo) / Math.max(1, hi - lo)));
+  // local contrast: each cell against its 5×5 neighbourhood, so faces, folds and feathers read
+  const tone = (r, c) => {
+    let s = 0, n = 0;
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (at(mask, r + y, c + x)) { s += tone0(r + y, c + x); n++; }
+    let gain = 1.6, base0 = tone0(r, c);
+    if (f.calm) { const dx = ((c + 0.5) / cols - f.calm[0]) / f.calm[2], dy = ((r + 0.5) / rows - f.calm[1]) / f.calm[3], d = dx * dx + dy * dy; if (d < 1.6) { const e = Math.min(1, Math.max(0, (1.6 - d) / 0.8)); gain = 1.6 - 1.5 * e; base0 = base0 + (s / n - base0) * 0.75 * e + 0.1 * e; } }
+    return Math.max(0, Math.min(1, base0 + (tone0(r, c) - s / n) * gain));
+  };
+  const near = (r, c, k) => { for (let y = -k; y <= k; y++) for (let x = -k; x <= k; x++) if (at(mask, r + y, c + x)) return true; return false; };
+
+  // a drawing's pale lines become dark umber lines; the spaces between them are coloured in
+  const isLine = new Uint8Array(N), lineNear = new Uint8Array(N), region = new Int32Array(N).fill(-1), regionColour = [];
+  if (f.blackfigure) {
+    for (let i = 0; i < N; i++) if (mask[i] && 1 - cover[i] > 0.18) isLine[i] = 1;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let v = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (at(isLine, r + y, c + x)) v = 1; lineNear[r * cols + c] = v; }
+    const sizes = [], tops = [];
+    for (let i = 0; i < N; i++) {
+      if (!mask[i] || isLine[i] || region[i] >= 0) continue;
+      const id = sizes.length, st = [i]; region[i] = id; let n = 0, top = rows;
+      while (st.length) {
+        const j = st.pop(), r = (j / cols) | 0, c = j % cols; n++; top = Math.min(top, r);
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const rr = r + dr, cc = c + dc, k = rr * cols + cc;
+          if (rr >= 0 && cc >= 0 && rr < rows && cc < cols && mask[k] && !isLine[k] && region[k] < 0) { region[k] = id; st.push(k); }
+        }
+      }
+      sizes.push(n); tops.push(top / rows);
+    }
+    // biggest areas are drapery (ivory, then rust, then blue-grey); small ones are flesh; the rest vary
+    const order = sizes.map((n, id) => id).sort((a, b) => sizes[b] - sizes[a]);
+    const total = sizes.reduce((a, b) => a + b, 0), cycle = ['stone', 'ivory', 'flesh', 'stone'];
+    order.forEach((id, k) => {
+      regionColour[id] = k < 3 ? (f.fill ?? ['ivory', 'rust', 'grey'])[k]
+        : sizes[id] < total * 0.004 ? 'flesh' : cycle[(id * 7) % cycle.length];
+    });
+  }
+  tiles = [];
+  // where tesserae already sit, on a 3px grid of the screen, so the gold keeps clear of them
+  const G = 3, gc = Math.ceil(W / G) + 1, gr = Math.ceil(H / G) + 1, occ = new Uint8Array(gc * gr);
+  const FIGB = 1, LEAFB = 2, ROOMB = 4;
+  const mark = (x, y, rad, bit) => {
+    for (let yy = Math.floor((y - rad) / G); yy <= Math.floor((y + rad) / G); yy++)
+      for (let xx = Math.floor((x - rad) / G); xx <= Math.floor((x + rad) / G); xx++)
+        if (xx >= 0 && yy >= 0 && xx < gc && yy < gr) occ[yy * gc + xx] |= bit;
+  };
+  const taken = (x, y, bits) => { const xx = Math.floor(x / G), yy = Math.floor(y / G); return xx >= 0 && yy >= 0 && xx < gc && yy < gr && (occ[yy * gc + xx] & bits) !== 0; };
+  const add = (x, y, rot, s, base, kind) => {
+    { const m = (base[0] + base[1] + base[2]) / 3, k = kind === 'gold' ? 1.12 : 1.22; base = base.map(v => Math.max(0, Math.min(255, m + (v - m) * k))); }
+    tiles.push({
+      x, y, rot, s, base, kind,
+      j: Array.from({ length: 8 }, () => rnd(kind === 'gold' ? 0.34 : 0.22)), ar: 1 + rnd(kind === 'gold' ? 0.3 : 0.2),
+      tx: rnd(0.9), ty: rnd(0.9),                 // how the tessera is tilted toward the light
+      spec: kind === 'gold' ? 1 : kind === 'line' ? 0.45 : kind === 'leaf' ? 0.12 : 0.04,
+      tw: Math.random() * 6.28,                    // its own twinkle phase
+      th: 0.18 + Math.random() * 0.5, f: 0, lit: false, flash: 0,   // C: when it takes the leaf
+    });
+    if (kind === 'fig' || kind === 'line') mark(x, y, s / 2 + K, FIGB);
+    else if (kind === 'leaf') { mark(x, y, s / 2 + 0.3, LEAFB); mark(x, y, s / 2 + 1.6, ROOMB); }
+  };
+
+  // ── the figure ──
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = left + c * T + T / 2, y = top + r * T + T / 2;
+    if (mask[r * cols + c]) {
+      const edge = !(at(mask, r - 1, c) && at(mask, r + 1, c) && at(mask, r, c - 1) && at(mask, r, c + 1));
+      const gx = tone(r, c + 1) - tone(r, c - 1), gy = tone(r + 1, c) - tone(r - 1, c);
+      const mx = at(mask, r, c + 1) - at(mask, r, c - 1), my = at(mask, r + 1, c) - at(mask, r - 1, c);
+      if (f.blackfigure) {
+        const i = r * cols + c;
+        const lx = at(cover, r, c + 1) - at(cover, r, c - 1), ly = at(cover, r + 1, c) - at(cover, r - 1, c);
+        const rot = Math.hypot(lx, ly) > 0.5 ? Math.atan2(ly, lx) + Math.PI / 2 + rnd(0.15) : rnd(0.25);
+        if (isLine[i]) { add(x + rnd(0.4), y + rnd(0.4), rot, T - 0.45 - Math.random() * 0.2, any(LINE_DARK), 'line'); continue; }
+        // the colour of its region, a step deeper beside a drawn line or the edge: soft modelling
+        const pal = FILL[regionColour[region[i]]];
+        const shade = (lineNear[i] ? 0.3 : 0.62) - (edge ? 0.15 : 0) + rnd(0.3);
+        add(x + rnd(0.5), y + rnd(0.5), rot, T - 0.55 - Math.random() * 0.3, pick(pal, Math.max(0, Math.min(1, shade))), 'fig');
+        continue;
+      }
+      // per figure: a dark archival photo is lifted (gamma) and keeps cool stones for its deepest folds only
+      const t = Math.pow(tone(r, c), 1.2 * (f.gamma ?? 1)) * (edge ? 0.82 : 1);
+      let base = pick(f.palette === 'marble' ? MARBLE : FLESH, f.lift ? f.lift + t * (1 - f.lift) : 0.04 + t * 0.96);
+      if (f.palette !== 'marble' && t > 0.3 && t < 0.5 && Math.random() < 0.18) base = any(HALF_COOL);
+      if (f.drawing && at(white, r, c) > 0.4) base = Math.random() < 0.8 ? WHITE : SILVER;   // the drawing's white details
+      else if (t < (f.cool ?? 0.16)) base = Math.random() < 0.7 ? SHADOW_COOL[Math.random() < 0.65 ? 0 : 1] : base;
+      const g = Math.hypot(gx, gy);
+      const rot = g > 0.04 ? Math.atan2(gy, gx) + rnd(0.2) : rnd(0.5);
+      if (ground === 'chryso' && t > 0.97 && Math.random() < 0.75) { add(x + rnd(0.6), y + rnd(0.6), rot, T - 0.75 - Math.random() * 0.4, pick(GOLD, 0.5 + (t - 0.9) * 4 + rnd(0.2)), 'gold'); mark(x, y, T / 2 + 1, FIGB); continue; }
+      add(x + rnd(0.7), y + rnd(0.7), rot, T - (0.8 + Math.random() * 0.45) * K, base, 'fig');
+    }
+  }
+  let figTop = top + h, figBottom = top;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (mask[r * cols + c]) { figTop = Math.min(figTop, top + r * T); figBottom = Math.max(figBottom, top + r * T); }
+
+  // ── olive wreath (Athena only): two branches rise from the foot of the apse and curve in toward
+  // her head: slender sage leaves, alternate and well spaced, on a thin bronze stem ──
+  const R0 = apseW / 2;
+  const cy = Math.max(R0 + 20 * K, figTop - (f.layout === 'fly' ? 46 : 64) * K + R0);   // the crown of the arch sits just above the figure
+  if (olives === 'on' && f.olive) {
+    const TLf = 2.8;                                         // leaves are laid finer than the ground
+    const headY = figTop + (H - figTop) * 0.06;
+    for (const side of [-1, 1]) {
+      const P = [[cx + side * R0 * 0.5, H - 18], [cx + side * R0 * 1.02, H * 0.78], [cx + side * R0 * 0.98, headY + (H - headY) * 0.18], [cx + side * R0 * 0.6, headY]];
+      const pt = t => { const u = 1 - t; return [0, 1].map(i => u * u * u * P[0][i] + 3 * u * u * t * P[1][i] + 3 * u * t * t * P[2][i] + t * t * t * P[3][i]); };
+      const tg = t => { const u = 1 - t; const d = [0, 1].map(i => 3 * u * u * (P[1][i] - P[0][i]) + 6 * u * t * (P[2][i] - P[1][i]) + 3 * t * t * (P[3][i] - P[2][i])); return Math.atan2(d[1], d[0]); };
+      let len = 0; for (let i = 1, p = pt(0); i <= 80; i++) { const q = pt(i / 80); len += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; }
+      const leaf = (bx, by, a, L) => {
+        // a lanceolate leaf: widest a third of the way, drawn to a point; midrib row pale
+        const wid = L * 0.24, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
+        for (let u = TLf * 0.5; u < L; u += TLf * 0.92) {
+          const q = u / L, hw = (wid / 2) * Math.sin(Math.PI * Math.pow(q, 0.8)) ** 0.9;
+          const n = Math.max(1, Math.round((hw * 2) / TLf)) | 1;         // odd, so there is a centre row
+          for (let j = 0; j < n; j++) {
+            const v = n === 1 ? 0 : -hw + TLf / 2 + j * ((hw * 2 - TLf) / (n - 1));
+            const x = bx + ux * u + vx * v, y = by + uy * u + vy * v;
+            if (y > H + 4 || taken(x, y, FIGB)) continue;
+            const mid = Math.abs(v) < TLf * 0.45 && n > 1;
+            // the upper half in deep olive, the lower half lighter, the midrib paler still
+            const col = v < 0 || mid ? any(SAGE_TOP) : any(SAGE_UNDER);
+            add(x + rnd(0.2), y + rnd(0.2), a + rnd(0.08), TLf - 0.45 - Math.random() * 0.2, col, 'leaf');
+          }
+        }
+      };
+      // leaves alternate along the stem, well spaced, smaller toward the tip
+      let alt = side;
+      for (let s2 = 30; s2 < len - 18; s2 += 30) {
+        const t = s2 / len, [bx, by] = pt(t), a = tg(t), L = 36 - t * 12 + rnd(3);
+        leaf(bx, by, a + alt * 0.62 + rnd(0.06), L);
+        alt = -alt;
+      }
+      // the leaf at the tip, and the stem, thinning toward it
+      const [ex, ey] = pt(1); leaf(ex, ey, tg(1), 24);
+      for (let s = 0; s < len; s += 2.5) {
+        const t = s / len, [x, y] = pt(t);
+        if (y > H + 4 || taken(x, y, FIGB | LEAFB)) continue;
+        add(x + rnd(0.2), y + rnd(0.2), tg(t), 2.8 - t * 1, any(STEM_BRONZE), 'leaf');
+      }
+    }
+  }
+
+  // one gold tessera of the ground, if the place is free
+  const goldAt = (x, y, a, tone = 0) => {
+    if (y < -10 || y > H + 10 || x < -10 || x > W + 10 || taken(x, y, FIGB)) return;
+    add(x + rnd(0.7), y + rnd(0.7), a + rnd(0.12), TG - (1 + Math.random() * 0.5) * K, pick(GOLD, 0.55 + tone + 0.15 * Math.sin(x * 0.011 + y * 0.007) + rnd(0.25)), 'gold');
+  };
+  // ── fill: gold over the whole panel, in straight rows (for a card the size of a photo) ──
+  if (ground === 'fill') for (let y = TG / 2; y < H + TG; y += TG) for (let x = TG / 2; x < W + TG; x += TG) goldAt(x, y, rnd(0.06));
+  // ── halo: a gold disc behind the head only, laid in rings, its rim a row deeper ──
+  if (ground === 'halo') {
+    let r0 = rows, sx = 0, n = 0;
+    for (let r = 0; r < rows && r0 === rows; r++) for (let c = 0; c < cols; c++) if (mask[r * cols + c]) { r0 = r; break; }
+    for (let r = r0; r < r0 + rows * 0.09; r++) for (let c = 0; c < cols; c++) if (mask[r * cols + c]) { sx += c; n++; }
+    const hx = left + (sx / Math.max(1, n) + 0.5) * T, hy = top + (r0 + rows * 0.055) * T, Rh = Math.max(60, h * 0.12);
+    const RS = Rh / Math.round(Rh / TG);
+    for (let R = Rh; R > RS * 0.5; R -= RS) {
+      const k = Math.max(6, Math.round((2 * Math.PI * R) / TG)), off = Math.random() * 6.28;
+      for (let i = 0; i < k; i++) {
+        const th = off + (i / k) * Math.PI * 2, x = hx + R * Math.cos(th), y = hy + R * Math.sin(th);
+        goldAt(x, y, th + Math.PI / 2, R === Rh ? -0.4 : 0);
+      }
+    }
+    goldAt(hx, hy, 0);
+  }
+  // ── scattered gold: tesserae thick against the figure, thinning out into the page ──
+  // ── fragment: a panel of gold with broken edges, as a piece of mosaic in a museum ──
+  if (ground === 'aura' || ground === 'fragment') {
+    const D = ground === 'aura' ? Math.max(70, w * 0.26) : 0, M = Math.ceil(Math.max(D, w * 0.3) / T) + 2;
+    const ec = cols + 2 * M, er = rows + 2 * M, dist = new Float32Array(ec * er).fill(1e9);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (mask[r * cols + c]) dist[(r + M) * ec + c + M] = 0;
+    const relax = (i, j, wgt) => { if (dist[j] + wgt < dist[i]) dist[i] = dist[j] + wgt; };
+    for (let r = 1; r < er; r++) for (let c = 1; c < ec - 1; c++) { const i = r * ec + c; relax(i, i - 1, 1); relax(i, i - ec, 1); relax(i, i - ec - 1, 1.41); relax(i, i - ec + 1, 1.41); }
+    for (let r = er - 2; r >= 0; r--) for (let c = ec - 2; c > 0; c--) { const i = r * ec + c; relax(i, i + 1, 1); relax(i, i + ec, 1); relax(i, i + ec + 1, 1.41); relax(i, i + ec - 1, 1.41); }
+    const dAt = (x, y) => { const c = Math.floor((x - left) / T) + M, r = Math.floor((y - top) / T) + M; return c < 0 || r < 0 || c >= ec || r >= er ? 1e9 : dist[r * ec + c] * T; };
+    if (ground === 'aura') {
+      for (let y = top - D; y < H + TG; y += TG) for (let x = left - D; x < left + w + D; x += TG) {
+        const d = dAt(x, y);
+        if (d > D || d < 1) continue;
+        if (Math.random() < Math.pow(1 - d / D, 2.2)) goldAt(x, y, rnd(0.2), 0.1 * (1 - d / D));
+      }
+    } else {
+      const px0 = Math.max(4, cx - w * 0.54), px1 = Math.min(W - 4, cx + w * 0.54), py0 = Math.max(6, figTop - h * 0.05);
+      const wob = (u) => 14 + 9 * Math.sin(u * 0.041) + 6 * Math.sin(u * 0.13 + 1.7) + 4 * Math.sin(u * 0.29 + 0.4);
+      for (let y = py0; y < H + TG; y += TG) for (let x = px0; x < px1; x += TG) {
+        // inset from each edge by its own ragged line; tesserae near the break go missing
+        const eL = x - px0 - wob(y), eR = px1 - x - wob(y + 500), eT = y - py0 - wob(x + 900), e = Math.min(eL, eR, eT);
+        if (e < 0) continue;
+        if (e < 14 && Math.random() < 0.45 * (1 - e / 14)) continue;
+        goldAt(x, y, rnd(0.08));
+      }
+    }
+  }
+
+  // ── gold apse: rows follow the arch (each row is the arch drawn a tessera smaller) ──
+  if (ground === 'apse') {
+    const baseY = H + T;
+    // ring spacing that divides the radius evenly, so the rows close exactly on the middle column
+    const RS = R0 / Math.round(R0 / TG);
+    for (let k = 0; ; k++) {
+      const R = R0 - k * RS;
+      if (R < RS * 0.5) {
+        // the innermost rows close to a single column down the middle
+        for (let y = baseY; y > cy - R; y -= TG) if (!taken(cx, y, FIGB | ROOMB) && y < H + 10) add(cx + rnd(0.7), y + rnd(0.7), -Math.PI / 2 + rnd(0.12), TG - (1 + Math.random() * 0.5) * K, pick(GOLD, 0.6 + rnd(0.3)), 'gold');
+        break;
+      }
+      const side = Math.max(0, baseY - cy), arc = Math.PI * R, len = side * 2 + arc;
+      const n = Math.max(1, Math.round(len / TG)), step = len / n, off = Math.random() * step;
+      for (let i = 0; i < n; i++) {
+        const s = off + i * step;
+        let x, y, a;
+        if (s < side) { x = cx - R; y = baseY - s; a = -Math.PI / 2; }
+        else if (s < side + arc) { const th = Math.PI + (s - side) / R; x = cx + R * Math.cos(th); y = cy + R * Math.sin(th); a = th + Math.PI / 2; }
+        else { x = cx + R; y = cy + (s - side - arc); a = Math.PI / 2; }
+        if (y < -10 || y > H + 10 || taken(x, y, FIGB | ROOMB)) continue;
+        // the rim: rust, then bronze, then the gold, with the odd rust and pale stone through it
+        let base;
+        if (k === 0) base = pick(FILL.rust, 0.25 + rnd(0.2));
+        else if (k === 1) base = pick(GOLD, 0.12 + rnd(0.15));
+        else { const q = Math.random(); base = q < 0.008 ? pick(FILL.rust, 0.6) : q < 0.03 ? SILVER : pick(GOLD, 0.55 + 0.15 * Math.sin(x * 0.011 + y * 0.007) + rnd(0.25)); }
+        add(x + rnd(0.7), y + rnd(0.7), a + rnd(0.12), TG - (1 + Math.random() * 0.5) * K, base, k > 0 ? 'gold' : 'line');
+      }
+    }
+  }
+  litCount = 0; done = false;
+  // the arrival sweep: from the foot of the figure up to its head
+  Object.assign(intro, { t0: NOSWEEP ? 0 : performance.now() + 500, x0: cx - w * 0.2, y0: Math.min(H, figBottom), x1: cx + w * 0.1, y1: figTop });
+  if (EMBED) parent.postMessage({ type: 'apse', x: cx - R0, y: Math.max(0, cy - R0), w: R0 * 2, h: H - Math.max(0, cy - R0), r: R0 }, '*');
+  paintBase();
+  document.getElementById('credit').innerHTML = f.gen ? 'Column modelled for this mockup' : f.src ? 'Image supplied for this mockup' : `Figure from a photo by ${f.by} on <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>`;
+}
+
+function load() {
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  const want = fig;   // an earlier load (the default figure, before the hash is read) must not land on top of this one
+  im.onload = () => { if (want !== fig) return; img = im; resize(); };   // resize: re-read the frame's size, which may have changed while it loaded
+  const fg = FIGURES[fig];
+  im.src = fg.gen ? fg.gen() : fg.src ?? `https://images.unsplash.com/photo-${fg.id}?w=1600&q=85`;
+}
+
+// ── drawing ──
+// Every tessera's resting colour is painted once onto a base layer. Each frame
+// shows that layer, a soft warm glow where the light is, and redraws on top only
+// the tesserae that are catching the light or being set (C).
+const LZ = 300;                        // the light sits this far in front of the wall
+const base = document.createElement('canvas'), bctx = base.getContext('2d');
+let last = performance.now(), cost = 0;
+
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const quad = (c, p, size) => {
+  const h = size / 2, hx = h * p.ar, hy = h / p.ar, co = Math.cos(p.rot), si = Math.sin(p.rot);
+  for (let i = 0; i < 4; i++) {
+    const u = CORNERS[i][0] * hx + p.j[i * 2] * h, v = CORNERS[i][1] * hy + p.j[i * 2 + 1] * h;
+    const X = p.x + u * co - v * si, Y = p.y + u * si + v * co;
+    i ? c.lineTo(X, Y) : c.moveTo(X, Y);
+  }
+  c.closePath();
+};
+// the colour a tessera rests at: its smalti, or pale unset stone while C hasn't reached it
+const rest = p => {
+  if (mode === 'gild' && !p.lit) {
+    const l0 = 0.3 * p.base[0] + 0.59 * p.base[1] + 0.11 * p.base[2];
+    if (restStyle === 'ghost') {
+      // all but gone into the page: a whisper of relief, found only when the pointer passes
+      const emboss = (-p.tx - p.ty) * 1.5;
+      const depth = p.kind === 'gold' ? 252.5 : p.kind === 'line' ? 247 : 250 + (l0 - 150) * GL;
+      let k = GF;
+      if (GT) { const u = Math.max(0, Math.min(1, p.y / (H * GY))), e = u * u * (3 - 2 * u); k = GT + (GF - GT) * e; }
+      const v = 255 - (255 - Math.min(255, depth + emboss)) * k;
+      return [v + 0.5 * k, v, v - 1.5 * k];
+    }
+    if (restStyle === 'paper') {
+      // blind-embossed paper: barely darker than the page; light from the top left on each tilted tessera
+      const emboss = (-p.tx - p.ty) * 3.2;
+      const depth = p.kind === 'gold' ? 248 : p.kind === 'line' ? 233 : p.kind === 'leaf' ? 241 : 243 + (l0 - 150) * 0.03;
+      const v = depth + emboss;
+      return [v + 2, v + 0.5, v - 3];
+    }
+    const l = l0 * 0.22 + 184;
+    return [l + 8, l + 4, l - 3];
+  }
+  return [p.base[0] * 0.98, p.base[1] * 0.98, p.base[2] * 0.98];
+};
+const rgb = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+function paintBase() {
+  base.width = W * dpr; base.height = H * dpr;
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const buckets = new Map();
+  for (const p of tiles) {
+    const c = rest(p), key = rgb(c.map(v => Math.round(v / 3) * 3));
+    let path = buckets.get(key);
+    if (!path) buckets.set(key, (path = new Path2D()));
+    quad(path, p, p.s);
+  }
+  for (const [key, path] of buckets) { bctx.fillStyle = key; bctx.fill(path); }
+}
+const repaint = p => { bctx.fillStyle = rgb(rest(p)); bctx.beginPath(); quad(bctx, p, p.s + 0.4); bctx.fill(); };
+
+function frame(now) {
+  const t0 = performance.now();
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  const idle = !ptr.active || now - ptr.t > 4500;
+  let tx = ptr.x, ty = ptr.y;
+  if (idle) { const s = now / 6000; tx = W * (0.7 + 0.16 * Math.cos(s)); ty = H * (0.42 + 0.26 * Math.sin(s * 0.8)); }
+  if (ptr.sx < -1e3) { ptr.sx = tx; ptr.sy = ty; }
+  const k = 1 - Math.pow(0.0009, dt);            // the light follows softly, never snaps
+  ptr.sx += (tx - ptr.sx) * k; ptr.sy += (ty - ptr.sy) * k;
+  const lx = ptr.sx, ly = ptr.sy;
+
+  // C: lay leaf where the pointer passes, a tessera at a time; it dulls again slowly
+  // the brush works while the pointer moves (a resting pointer neither gilds nor holds back the fade)
+  let bx = ptr.x, by = ptr.y, brushing = ptr.active && now - ptr.t < 600;
+  if (mode === 'gild' && !ptr.touched && intro.t0 && now - intro.t0 < intro.ms && !reduce) {
+    const u = (now - intro.t0) / intro.ms, e = u * u * (3 - 2 * u);
+    bx = intro.x0 + (intro.x1 - intro.x0) * e + Math.sin(u * 9) * 60; by = intro.y0 + (intro.y1 - intro.y0) * e; brushing = true;
+  }
+  if (mode === 'gild') {
+    // how the leaf dulls: "keep" never while you are here (only the opening sweep, before you
+    // start); "idle" after IDLE_MS (10 s) without the pointer moving; "timed" the old ~10s fade
+    const resting = now - ptr.t > IDLE_MS;
+    const decay = fadeMode === 'timed' ? dt / 11
+      : !ptr.touched ? dt / 3.5                                  // the opening sweep is a hint, not a gift
+      : fadeMode === 'idle' && resting ? dt / 5 : 0;
+    if (decay && resting) done = false;
+    for (const p of tiles) {
+      const d = Math.hypot(p.x - bx, p.y - by);
+      if (brushing && d < 170) p.f = Math.min(1, p.f + (1 - d / 170) ** 1.6 * 3 * dt);
+      else if (p.auto && now >= p.auto) { p.f = 1; p.auto = 0; }      // the completion ripple reaches it
+      else if (p.f === 0) continue;
+      if (decay && !p.auto) p.f = Math.max(0, p.f - decay * (0.6 + p.th));   // tesserae dull one by one, not all at once
+      if (!p.lit && p.f > p.th) { p.lit = true; p.flash = 1; litCount++; }
+      else if (p.lit && p.f < p.th * 0.45) { p.lit = false; litCount--; repaint(p); }
+    }
+    // most of it laid: the rest fills in, a ripple outward from the pointer
+    if (!done && ptr.touched && !resting && fadeMode !== 'timed' && litCount > tiles.length * 0.6) {
+      done = true;
+      for (const p of tiles) if (!p.lit) p.auto = now + Math.hypot(p.x - bx, p.y - by) / 0.75 + Math.random() * 120;
+    }
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(base, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // the warm glow of the light on the wall (only on the tesserae, not the paper)
+  ctx.globalCompositeOperation = 'source-atop';
+  const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 360);
+  glow.addColorStop(0, `rgba(255,236,190,${restStyle === 'ghost' ? (idle ? 0 : 0.1) : idle ? 0.16 : 0.22})`);
+  glow.addColorStop(1, 'rgba(255,236,190,0)');
+  ctx.fillStyle = glow; ctx.fillRect(lx - 360, ly - 360, 720, 720);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const buckets = new Map(), tw = now / 900, R2 = 440 * 440;
+  for (const p of tiles) {
+    const dx = lx - p.x, dy = ly - p.y, d2 = dx * dx + dy * dy;
+    let spec = 0;
+    if (d2 < R2 && p.spec > 0.05 && (mode !== 'gild' || p.lit)) {
+      // Blinn-Phong on a slightly tilted tessera: gold under glass flashes, flesh stays matte
+      const Ll = Math.sqrt(d2 + LZ * LZ), Lx = dx / Ll, Ly = dy / Ll, lz = LZ / Ll;
+      const nl = Math.sqrt(p.tx * p.tx * 0.25 + p.ty * p.ty * 0.25 + 1);
+      const nx = p.tx * 0.5 / nl, ny = p.ty * 0.5 / nl, nz = 1 / nl;
+      const hl = Math.sqrt(Lx * Lx + Ly * Ly + (lz + 1) * (lz + 1));
+      const ndh = (nx * Lx + ny * Ly + nz * (lz + 1)) / hl;
+      if (ndh > 0.9) spec = Math.pow(ndh, 90) * p.spec * (idle ? 0.8 : 1.15);
+    }
+    if (p.kind === 'fig' && d2 < 190 * 190 && (mode !== 'gild' || p.lit)) {
+      // the statue answers too: a soft satin sheen slides over the marble, brightest on tesserae tilted to the light
+      const fall = 1 - Math.sqrt(d2) / 190, tilt = (p.tx * Math.sign(dx || 1) + p.ty * Math.sign(dy || 1) + 0.9) / 1.8;
+      spec += fall * fall * (0.2 + 0.36 * tilt) * (idle ? 0.5 : 1);
+    }
+    if (p.kind === 'gold' && !reduce && (mode !== 'gild' || p.lit)) {
+      const s = Math.sin(tw + p.tw);
+      if (s > 0.9) spec += s ** 24 * 0.12;         // a faint shimmer across the gold
+    }
+    let size = p.s;
+    if (p.flash > 0) {
+      spec += p.flash * 0.9; size *= 1 + p.flash * 0.35;
+      p.flash = Math.max(0, p.flash - dt / 0.38);
+      if (p.flash === 0) repaint(p);             // settled: it joins the base layer
+    }
+    if (spec < 0.03) continue;
+    const c = rest(p); spec = Math.min(1, spec);
+    const col = [c[0] + (255 - c[0]) * spec, c[1] + (247 - c[1]) * spec, c[2] + (222 - c[2]) * spec];
+    const key = rgb(col.map(v => Math.round(v / 6) * 6));
+    let path = buckets.get(key);
+    if (!path) buckets.set(key, (path = new Path2D()));
+    quad(path, p, size);
+  }
+  for (const [key, path] of buckets) { ctx.fillStyle = key; ctx.fill(path); }
+  cost = cost * 0.9 + (performance.now() - t0) * 0.1;
+  if (!stepping) requestAnimationFrame(frame);
+}
+
+addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.active = true; ptr.touched = true; ptr.t = performance.now(); }, { passive: true });
+document.addEventListener('mouseleave', () => { ptr.active = false; });
+addEventListener('resize', resize);
+addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.type === 'ptr') { ptr.x = m.x; ptr.y = m.y; ptr.active = m.active; ptr.touched = true; ptr.t = performance.now(); }
+  if (m.type === 'sweep') { ptr.touched = false; intro.t0 = performance.now(); }
+  if (m.type === 'fig' && FIGURES[m.fig]) { fig = m.fig; ground = FIGURES[fig].ground ?? ground; sync(); load(); }
+});
+
+const sync = () => {
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  document.querySelectorAll('[data-ground]').forEach(b => b.classList.toggle('on', b.dataset.ground === ground));
+  document.querySelectorAll('[data-fig]').forEach(b => b.classList.toggle('on', b.dataset.fig === fig));
+  document.querySelectorAll('[data-olive]').forEach(b => b.classList.toggle('on', b.dataset.olive === olives));
+  document.querySelectorAll('[data-rest]').forEach(b => b.classList.toggle('on', b.dataset.rest === restStyle));
+  document.querySelectorAll('[data-fade]').forEach(b => b.classList.toggle('on', b.dataset.fade === fadeMode));
+  history.replaceState(null, '', `#${mode}-${ground}-${fig}-${olives}`);
+};
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; litCount = 0; done = false; tiles.forEach(t => { t.f = 0; t.lit = false; t.flash = 0; t.auto = 0; }); sync(); if (tiles.length) paintBase(); }));
+document.querySelectorAll('[data-ground]').forEach(b => b.addEventListener('click', () => { ground = b.dataset.ground; sync(); if (img) build(); }));
+document.querySelectorAll('[data-fig]').forEach(b => b.addEventListener('click', () => { fig = b.dataset.fig; ground = FIGURES[fig].ground ?? ground; sync(); load(); }));
+document.querySelectorAll('[data-olive]').forEach(b => b.addEventListener('click', () => { olives = b.dataset.olive; sync(); if (img) build(); }));
+document.querySelectorAll('[data-rest]').forEach(b => b.addEventListener('click', () => { restStyle = b.dataset.rest; sync(); if (tiles.length) paintBase(); }));
+document.querySelectorAll('[data-fade]').forEach(b => b.addEventListener('click', () => { fadeMode = b.dataset.fade; sync(); }));
+const [hm, hg, hf, ho] = location.hash.slice(1).split('-');
+
+if (['light', 'gild'].includes(hm)) mode = hm;
+if (['apse', 'none', 'halo', 'aura', 'fragment', 'chryso', 'fill'].includes(hg)) ground = hg;
+if (FIGURES[hf]) fig = hf;
+if (!['apse', 'none', 'halo', 'aura', 'fragment', 'chryso', 'fill'].includes(hg)) ground = FIGURES[fig].ground ?? ground;
+sync(); resize(); load();
+requestAnimationFrame(frame);
+// review aid: advance the animation by hand (the preview pane pauses frames when hidden)
+let stepping = false;
+window.__step = (n = 30, ms = 16) => { stepping = true; for (let i = 0; i < n; i++) frame(last + ms); stepping = false; };
+window.__mosaic = () => ({ ms: +cost.toFixed(2), tiles: tiles.length, mode, fadeMode, litCount, done, lit: tiles.filter(t => t.lit).length, maxF: Math.max(0, ...tiles.map(t => t.f)).toFixed(2), ptr: [ptr.x, ptr.y, ptr.active] });
+})();
+</script>
+</body>
+</html>

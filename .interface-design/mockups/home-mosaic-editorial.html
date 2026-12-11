@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, editorial with mosaic</title>
+<!-- Design mockup only (not used by the app). Three magazine compositions for the first planning
+     step, each built round the gold mosaic (byzantine-mosaic.html, embedded): a cover, a spread
+     with a plate, and a triptych. The pointer is passed into the mosaic, so it gilds anywhere. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b;--faint:#bdbdbd;--line:#e8e8e8;--ease:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .serif{font-family:"Newsreader",serif;font-weight:400}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  h1{font:400 46px/1.04 "Newsreader",serif;letter-spacing:-.01em;text-transform:uppercase}
+  input{width:100%;border:0;border-bottom:1px solid rgba(17,17,17,.2);font:400 22px "Newsreader",serif;padding:6px 0;outline:0;background:transparent;color:var(--ink)}
+  input:focus{border-color:var(--ink)}input:focus::placeholder{color:transparent}
+  .next{background:var(--ink);color:#fff;border:0;height:46px;padding:0 32px;font:500 12px "Inter Tight";letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:opacity .35s var(--ease)}
+  .next:hover{opacity:.75}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+  nav.top{display:flex;gap:28px;font-size:13px;color:var(--muted)}nav.top b{font-weight:400;color:var(--ink)}
+  .v{display:none;position:fixed;inset:0}.v.on{display:block}
+  iframe.mosaic{position:fixed;border:0;background:transparent;pointer-events:none;z-index:1}
+
+  /* ── 1 · Cover: the masthead runs across the top, Athena stands in front of it ── */
+  .v1 header{position:absolute;z-index:3;top:0;left:0;right:0;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 48px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .v1 header nav{text-transform:none;letter-spacing:0}
+  .v1 .mast{position:absolute;z-index:0;top:44px;left:0;right:0;text-align:center;font:400 min(23vw,330px)/.82 "Newsreader",serif;letter-spacing:.04em;color:var(--ink)}
+  .v1 .rule{position:absolute;z-index:0;left:48px;right:48px;top:calc(44px + min(23vw,330px)*.82 + 18px);border-top:1px solid var(--ink);display:flex;justify-content:space-between;padding-top:8px}
+  .v1 .ask{position:absolute;z-index:2;left:48px;bottom:13vh;width:min(400px,34vw)}
+  .v1 .ask h1{margin-top:14px}
+  .v1 .ask input{margin-top:28px}
+  .v1 .ask .next{margin-top:24px}
+  .v1 .lines{position:absolute;z-index:2;left:48px;bottom:40px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;max-width:44vw}
+  .v1 .lines button{font:400 17px "Newsreader",serif;color:var(--soft);transition:color .35s var(--ease)}
+  .v1 .lines button:hover{color:var(--ink)}
+  .v1 .lines i{width:4px;height:4px;background:var(--faint);transform:rotate(45deg) translateY(-3px);margin:0 6px}
+
+  /* ── 2 · Spread: a page of text, a gutter, a page with the plate ── */
+  .v2 .page{position:absolute;top:0;bottom:0;width:50%;padding:28px 56px}
+  .v2 .page.l{left:0}.v2 .page.r{right:0}
+  .v2 .gutter{position:absolute;top:28px;bottom:28px;left:50%;border-left:1px solid var(--line)}
+  .v2 .run{display:flex;justify-content:space-between;align-items:center;height:28px}
+  .v2 .logo{font:400 22px "Newsreader",serif}
+  .v2 .folio{position:absolute;bottom:24px;font-size:11px;letter-spacing:.08em;color:var(--muted)}
+  .v2 .l .folio{left:56px}.v2 .r .folio{right:56px}
+  .v2 .body{position:absolute;left:56px;right:56px;top:16vh}
+  .v2 .body h1{margin-top:14px;font-size:50px}
+  .v2 .row{display:flex;gap:18px;align-items:flex-end;margin-top:28px;max-width:470px}
+  .v2 .contents{margin-top:7vh;display:grid;grid-template-columns:1fr 150px;gap:28px;max-width:520px}
+  .v2 .contents h2{font:400 22px "Newsreader",serif;border-bottom:1px solid var(--ink);padding-bottom:8px;margin-bottom:4px}
+  .v2 .contents li{list-style:none}
+  .v2 .contents button{display:grid;grid-template-columns:34px 1fr auto;align-items:baseline;width:100%;padding:8px 0;border-bottom:1px solid var(--line);transition:opacity .35s var(--ease)}
+  .v2 .contents ol:hover button{opacity:.45}.v2 .contents button:hover{opacity:1}
+  .v2 .contents .n{font-size:11px;color:var(--muted);letter-spacing:.06em}
+  .v2 .contents .c{font:400 19px "Newsreader",serif}
+  .v2 .contents .k{font-size:12px;color:var(--muted)}
+  .v2 .thumb{align-self:end;aspect-ratio:3/4;background:#f2f0ec;overflow:hidden;opacity:0;transition:opacity .5s var(--ease)}
+  .v2 .thumb.on{opacity:1}.v2 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .v2 .caption{position:absolute;right:56px;left:56px;bottom:52px;display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px;z-index:2}
+  .v2 .caption p{font:400 15px/1.35 "Newsreader",serif;max-width:360px}
+  .v2 .caption span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+  /* ── 3 · Triptych: the question, Nike in her scattered gold, the places ── */
+  .v3 header{position:absolute;z-index:3;top:0;left:0;right:0;height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .v3 .logo{font:400 22px "Newsreader",serif}
+  .v3 .panel{position:absolute;z-index:2;top:22vh;width:25vw}
+  .v3 .panel.l{left:48px}.v3 .panel.r{right:48px}
+  .v3 .panel.l h1{margin-top:14px;font-size:42px}
+  .v3 .panel.l input{margin-top:28px}
+  .v3 .panel.l .next{margin-top:24px}
+  .v3 .panel.r h2{font:400 22px "Newsreader",serif;border-bottom:1px solid var(--ink);padding-bottom:8px}
+  .v3 .panel.r button{display:flex;justify-content:space-between;align-items:baseline;width:100%;padding:9px 0;border-bottom:1px solid var(--line);transition:opacity .35s var(--ease)}
+  .v3 .panel.r ul:hover button{opacity:.45}.v3 .panel.r button:hover{opacity:1}
+  .v3 .panel.r li{list-style:none}
+  .v3 .panel.r .c{font:400 19px "Newsreader",serif}.v3 .panel.r .k{font-size:12px;color:var(--muted)}
+  .v3 .rules{position:absolute;top:22vh;bottom:9vh;border-left:1px solid var(--line)}
+  .v3 .foot{position:absolute;left:48px;right:48px;bottom:28px;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);z-index:2}
+  .v3 .peek{position:absolute;z-index:4;width:160px;aspect-ratio:3/4;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .45s var(--ease)}
+  .v3 .peek.on{opacity:1}.v3 .peek img{width:100%;height:100%;object-fit:cover;display:block}
+
+  /* review switch, not part of the design */
+  .rev{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;background:#111;color:#bbb;display:flex;padding:4px;font-size:13px;white-space:nowrap}
+  .rev button{color:inherit;padding:8px 14px}.rev button.on{background:#fff;color:#111}
+</style>
+</head>
+<body>
+<iframe class="mosaic" id="mosaic" title="" aria-hidden="true" tabindex="-1"></iframe>
+
+<!-- 1 · Cover -->
+<section class="v v1" id="v1">
+  <header><span>No. 01 · Winter</span><nav class="top"><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+  <div class="mast">GAIA</div>
+  <div class="rule"><span class="eyebrow">Slow journeys, planned with care</span><span class="eyebrow">Plate: Athena, in smalti and gold leaf</span></div>
+  <div class="ask">
+    <p class="eyebrow">Step 1 of 4</p>
+    <h1>Where will<br>you wander?</h1>
+    <input class="dest" placeholder="Name a city, or choose one below…" aria-label="Destination">
+    <button class="next">Next</button>
+  </div>
+  <div class="lines" id="lines"></div>
+</section>
+
+<!-- 2 · Spread -->
+<section class="v v2" id="v2">
+  <div class="page l">
+    <div class="run"><span class="logo">GAIA</span><nav class="top"><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></div>
+    <div class="body">
+      <p class="eyebrow">Step 1 of 4</p>
+      <h1>Where will<br>you wander?</h1>
+      <div class="row"><input class="dest" placeholder="Name a city, or choose one below…" aria-label="Destination"><button class="next">Next</button></div>
+      <div class="contents">
+        <div><h2>Places to begin</h2><ol id="contents"></ol></div>
+        <div class="thumb" id="thumb"><img alt=""></div>
+      </div>
+    </div>
+    <span class="folio">01</span>
+  </div>
+  <div class="gutter"></div>
+  <div class="page r">
+    <div class="run" style="justify-content:flex-end"><span class="eyebrow">Plate I</span></div>
+    <div class="caption"><p>Athena, laid in smalti and gold leaf. Draw your cursor across her and the gold comes up.</p><span>After the statue at the Academy of Athens</span></div>
+    <span class="folio">02</span>
+  </div>
+</section>
+
+<!-- 3 · Triptych -->
+<section class="v v3" id="v3">
+  <header><span class="logo">GAIA</span><nav class="top"><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+  <div class="panel l">
+    <p class="eyebrow">Step 1 of 4</p>
+    <h1>Where will<br>you wander?</h1>
+    <input class="dest" placeholder="Name a city…" aria-label="Destination">
+    <button class="next">Next</button>
+  </div>
+  <div class="panel r"><h2>Or begin with</h2><ul id="tri"></ul></div>
+  <div class="peek" id="peek"><img alt=""></div>
+  <div class="foot"><span>Nike of Samothrace, in scattered gold</span><span>No. 01</span></div>
+</section>
+
+<nav class="rev" aria-label="Compare">
+  <button data-v="1">1 杂志封面</button><button data-v="2">2 对页图版</button><button data-v="3">3 三联</button>
+</nav>
+
+<script>
+(() => {
+const PLACES = [["Kyoto","Japan","photo-1505069446780-4ef442b5207f"],["Lisbon","Portugal","photo-1536663815808-535e2280d2c2"],["Dolomites","Italy","photo-1619371208402-615001f13a45"],["Barcelona","Spain","photo-1738036391388-2d9b1fd54c9c"],["Paris","France","photo-1772119044027-04e80adeda6b"],["Marrakech","Morocco","photo-1653323792487-6ecc6217040b"],["Mount Fuji","Japan","photo-1574236170880-fbbca132d83d"],["Guilin","China","photo-1556880003-4fcd06418af3"]];
+const src = (id, w) => `https://images.unsplash.com/${id}?w=${w}&q=80&fit=crop`;
+const frame = document.getElementById('mosaic');
+const post = m => frame.contentWindow && frame.contentWindow.postMessage(m, '*');
+const choose = city => document.querySelectorAll('.v.on .dest').forEach(i => (i.value = city));
+
+document.getElementById('lines').innerHTML = '<span class="eyebrow" style="margin-right:10px">In this issue</span>' +
+  PLACES.slice(0, 6).map(([c]) => `<button class="place" data-city="${c}">${c}</button>`).join('<i></i>');
+document.getElementById('contents').innerHTML = PLACES.slice(0, 6).map(([c, k, id], i) =>
+  `<li><button class="place" data-city="${c}" data-id="${id}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="c">${c}</span><span class="k">${k}</span></button></li>`).join('');
+document.getElementById('tri').innerHTML = PLACES.slice(0, 7).map(([c, k, id]) =>
+  `<li><button class="place" data-city="${c}" data-id="${id}"><span class="c">${c}</span><span class="k">${k}</span></button></li>`).join('');
+document.addEventListener('click', e => { const p = e.target.closest('.place'); if (p) choose(p.dataset.city); });
+
+// 2 · the contents show a print of the place you point at
+const thumb = document.getElementById('thumb');
+document.getElementById('contents').addEventListener('mouseover', e => {
+  const p = e.target.closest('.place'); if (!p) return;
+  const img = thumb.querySelector('img'); if (!img.src.includes(p.dataset.id)) img.src = src(p.dataset.id, 400);
+  thumb.classList.add('on');
+});
+document.getElementById('contents').addEventListener('mouseleave', () => thumb.classList.remove('on'));
+// 3 · a print slides out beside the list
+const peek = document.getElementById('peek');
+document.getElementById('tri').addEventListener('mouseover', e => {
+  const p = e.target.closest('.place'); if (!p) return;
+  const img = peek.querySelector('img'); if (!img.src.includes(p.dataset.id)) img.src = src(p.dataset.id, 400);
+  const b = p.getBoundingClientRect();
+  Object.assign(peek.style, { left: b.left - 160 - 24 + 'px', top: Math.min(innerHeight - 260, b.top - 80) + 'px' });
+  peek.classList.add('on');
+});
+document.getElementById('tri').addEventListener('mouseleave', () => peek.classList.remove('on'));
+
+// where the mosaic sits in each composition
+const PLATES = {
+  1: { fig: 'athena', box: () => ({ right: '3vw', top: 'calc(44px + min(23vw, 330px) * .82 + 44px)', width: '46vw', height: 'calc(100vh - (44px + min(23vw, 330px) * .82 + 44px))' }) },
+  2: { fig: 'athena', box: () => ({ right: '0', top: '64px', width: '50vw', height: 'calc(100vh - 64px - 104px)' }) },
+  3: { fig: 'nike', box: () => ({ left: 'calc(48px + 25vw + 3vw - 110px)', top: '72px', width: 'calc(100vw - 2 * (48px + 25vw + 3vw) + 220px)', height: 'calc(100vh - 72px)' }) },
+};
+function show(v) {
+  ['1', '2', '3'].forEach(x => document.getElementById('v' + x).classList.toggle('on', x === v));
+  document.querySelectorAll('.rev button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const p = PLATES[v];
+  frame.removeAttribute('style'); Object.assign(frame.style, p.box());
+  // first time: load the mosaic with this figure; after that, tell it which figure to lay
+  if (!frame.src) frame.src = `byzantine-mosaic.html?embed#gild-x-${p.fig}`;
+  else post({ type: 'fig', fig: p.fig });
+  history.replaceState(null, '', '#' + v);
+}
+// the pointer is passed into the mosaic, so it gilds wherever the pointer is
+addEventListener('pointermove', e => {
+  const b = frame.getBoundingClientRect();
+  post({ type: 'ptr', x: e.clientX - b.left, y: e.clientY - b.top, active: true });
+}, { passive: true });
+document.querySelectorAll('.rev button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+show(['1', '2', '3'].includes(location.hash.slice(1)) ? location.hash.slice(1) : '1');
+})();
+</script>
+</body>
+</html>

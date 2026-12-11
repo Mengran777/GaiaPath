@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gold mosaic, home background</title>
+<!-- Design mockup only (not used by the app). The figures are cut out of Unsplash photos in the
+     browser by colour (red wall / black ground), then rebuilt as gold-leaf tesserae on a canvas. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#111;--soft:#333;--muted:#6b6b6b}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:#fff;color:var(--ink);font:400 14px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  .page{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:72px 1fr;pointer-events:none}
+  .page a,.page button,.page input{pointer-events:auto}
+  header{display:flex;align-items:center;justify-content:space-between;padding:0 48px}
+  .logo{font:400 22px "Newsreader",serif}
+  nav{display:flex;gap:28px;font-size:13px;color:var(--muted)}nav b{font-weight:400;color:var(--ink)}
+  .ask{align-self:center;justify-self:center;text-align:center;width:min(440px,90vw);margin-top:-8vh}
+  .step{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  h1{font:400 48px/1.04 "Newsreader",serif;letter-spacing:-.01em;text-transform:uppercase;margin-top:14px}
+  input{width:100%;margin-top:36px;border:0;border-bottom:1px solid rgba(17,17,17,.2);font:400 26px "Newsreader",serif;text-align:center;padding:8px 0;outline:0;background:transparent}
+  input:focus{border-color:var(--ink)}input:focus::placeholder{color:transparent}
+  .next{margin-top:44px;background:var(--ink);color:#fff;border:0;height:48px;padding:0 32px;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+
+  /* review controls, not part of the design */
+  .rev{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;background:#111;color:#bbb;display:flex;gap:2px;padding:4px;font-size:13px;white-space:nowrap}
+  .rev button{background:none;border:0;color:inherit;font:inherit;padding:8px 14px;cursor:pointer}.rev button.on{background:#fff;color:#111}
+  .rev span{width:1px;background:#444;margin:6px 6px}
+  .credit{position:fixed;right:16px;bottom:22px;z-index:5;font-size:11px;color:var(--muted)}
+  .credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="page">
+  <header><span class="logo">GAIA</span><nav><b>Plan</b><span>Itineraries</span><span>Saved</span><span>Log in</span></nav></header>
+  <div class="ask">
+    <p class="step">Step 1 of 4</p>
+    <h1>Where will<br>you wander?</h1>
+    <input placeholder="Name a city, or choose one below…" aria-label="Destination">
+    <button class="next">Next</button>
+  </div>
+</div>
+<div class="rev" role="group" aria-label="Compare">
+  <button data-mode="light">A 光随鼠标</button><button data-mode="part">B 拨开</button><button data-mode="gild">C 描金</button>
+  <span></span>
+  <button data-fig="hermes">赫尔墨斯</button><button data-fig="youth">青年像</button>
+</div>
+<p class="credit" id="credit"></p>
+
+<script>
+(() => {
+const FIGURES = {
+  // Hermes of Praxiteles style statue on a red wall: background = strongly red pixels
+  hermes: { id: '1747974819484-6fde2bdd8a3b', by: 'Vasilis Caravitis', isBg: (r, g, b) => (r > 70 && r > g * 1.32 && r > b * 1.32) || r + g + b < 90, crop: [0.08, 0.04, 0.92, 0.86] },
+  // Marble youth on black: background = dark pixels
+  youth: { id: '1772617616150-06035fa7ff44', by: 'ONUR KURT', isBg: (r, g, b) => r + g + b < 95, crop: [0.05, 0.02, 0.95, 0.98] },
+};
+const TILE = 6, GAP = 1.1;
+// Gold leaf: deep bronze → old gold → bright leaf → near-white glint
+const RAMP = [[70, 42, 14], [140, 96, 34], [196, 150, 62], [228, 196, 112], [250, 236, 190]];
+const ramp = t => {
+  t = (Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 0) * (RAMP.length - 1);
+  const i = Math.min(RAMP.length - 2, Math.floor(t)), f = t - i, a = RAMP[i], b = RAMP[i + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+};
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, tiles = [], mode = 'light', fig = 'hermes', img = null;
+const mouse = { x: -9999, y: -9999, active: false, t: 0 };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  if (img) build();
+}
+
+// The figure as tesserae: one tile per cell where the statue covers most of the cell
+function build() {
+  const f = FIGURES[fig];
+  const [cx0, cy0, cx1, cy1] = f.crop;
+  const sw = img.naturalWidth * (cx1 - cx0), sh = img.naturalHeight * (cy1 - cy0);
+  // Placement: right of the question, standing on the bottom edge
+  const h = Math.min(H * 0.96, 1000), w = h * sw / sh;
+  const left = W > 900 ? Math.min(W - w - W * 0.04, W * 0.62) : (W - w) / 2;
+  const top = H - h;
+  const cols = Math.ceil(w / TILE), rows = Math.ceil(h / TILE);
+  // sample at 3x3 per cell
+  const S = 3, oc = document.createElement('canvas');
+  oc.width = cols * S; oc.height = rows * S;
+  const o = oc.getContext('2d', { willReadFrequently: true });
+  o.drawImage(img, img.naturalWidth * cx0, img.naturalHeight * cy0, sw, sh, 0, 0, oc.width, oc.height);
+  const px = o.getImageData(0, 0, oc.width, oc.height).data;
+  const raw = [];
+  let lo = 255, hi = 0;
+  const lums = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let n = 0, lum = 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = ((r * S + y) * oc.width + (c * S + x)) * 4;
+      const R = px[i], G = px[i + 1], B = px[i + 2];
+      if (!f.isBg(R, G, B)) { n++; lum += 0.3 * R + 0.59 * G + 0.11 * B; }
+    }
+    if (n >= 5) { lum /= n; raw.push({ r, c, lum }); lums.push(lum); }
+  }
+  // stretch the marble's narrow tonal range (2nd–98th percentile)
+  lums.sort((a, b) => a - b);
+  lo = lums[Math.floor(lums.length * 0.02)] ?? 0; hi = lums[Math.floor(lums.length * 0.98)] ?? 255;
+  // drop specks: keep tiles with at least 3 neighbours
+  const key = new Set(raw.map(t => t.r * 10000 + t.c));
+  const near = t => [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]].filter(([a, b]) => key.has((t.r + a) * 10000 + t.c + b)).length;
+  tiles = raw.filter(t => near(t) >= 3).map(t => {
+    const a = Math.random() * Math.PI * 2;
+    const x = left + t.c * TILE + TILE / 2 + (Math.random() - .5) * 1.2;
+    const y = top + t.r * TILE + TILE / 2 + (Math.random() - .5) * 1.2;
+    const tilt = (Math.random() - .5) * 0.16;
+    return {
+      x, y, hx: x, hy: y, vx: 0, vy: 0,          // home and spring motion (B)
+      rot: tilt, home: tilt, vr: 0,
+      s: TILE - GAP - Math.random() * 0.9,         // tesserae are never quite equal
+      tone: Math.pow(Math.max(0, Math.min(1, (t.lum - lo) / Math.max(1, hi - lo))), 1.7),
+      nx: Math.cos(a), ny: Math.sin(a),            // the facet each leaf faces
+      tint: (Math.random() - .5) * 0.08,           // a little warmer or paler leaf
+      gilt: 0,                                     // C: how much gold leaf is laid
+    };
+  });
+  const credit = document.getElementById('credit');
+  credit.innerHTML = `Figure from a photo by ${f.by} on <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>`;
+}
+
+function load() {
+  const f = FIGURES[fig];
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = () => { img = im; build(); };
+  im.src = `https://images.unsplash.com/photo-${f.id}?w=1000&q=80`;
+}
+
+// ── drawing ──
+let last = performance.now();
+let cost = 0;
+function frame(now) {
+  const t0 = performance.now();
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  // with no pointer, the light drifts slowly across the figure so it still glints
+  let lx = mouse.x, ly = mouse.y;
+  const idle = !mouse.active || now - mouse.t > 4000;
+  if (idle && mode === 'light') {
+    const t = now / 5200;
+    lx = W * (0.62 + 0.22 * Math.cos(t)); ly = H * (0.45 + 0.3 * Math.sin(t * 0.8));
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const R = 150, R2 = R * R;
+  // tiles of one colour are drawn as one path (a few dozen fills a frame, not thousands)
+  const buckets = new Map();
+  for (const p of tiles) {
+    const dx = p.hx - lx, dy = p.hy - ly, d2 = dx * dx + dy * dy;
+    let tone = p.tone * 0.9 + 0.02 + p.tint, glint = 0;
+
+    if (mode === 'light' || mode === 'part') {
+      // light from the pointer: leaves facing it flash, the rest stay old gold
+      const d = Math.sqrt(d2) || 1;
+      const face = Math.max(0, -(p.nx * dx + p.ny * dy) / d);
+      const fall = Math.exp(-d2 / (2 * 220 * 220));
+      glint = Math.pow(face, 6) * fall * (idle && mode === 'light' ? 0.75 : 1);
+      tone += fall * 0.18;
+    }
+    if (mode === 'part' && !reduce) {
+      // B: tesserae near the pointer are pushed aside, then spring home
+      if (mouse.active && d2 < R2) {
+        const d = Math.sqrt(d2) || 1, push = (1 - d / R) * 900;
+        p.vx += dx / d * push * dt; p.vy += dy / d * push * dt; p.vr += (Math.random() - .5) * 6 * dt;
+      }
+      p.vx += (p.hx - p.x) * 40 * dt; p.vy += (p.hy - p.y) * 40 * dt; p.vr += (p.home - p.rot) * 30 * dt;
+      p.vx *= 1 - 7 * dt; p.vy *= 1 - 7 * dt; p.vr *= 1 - 6 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    } else { p.x = p.hx; p.y = p.hy; p.rot = p.home; }
+
+    let rgb;
+    if (mode === 'gild') {
+      // C: the figure waits as pale unfired tiles; the pointer lays gold leaf, which slowly dulls
+      if (mouse.active && d2 < 95 * 95) p.gilt = Math.min(1, p.gilt + (1 - Math.sqrt(d2) / 95) * 6 * dt);
+      p.gilt = Math.max(0, p.gilt - dt / 9);
+      const g = p.gilt, base = 236 - p.tone * 38;
+      const gold = ramp(tone + g * 0.15);
+      const d = Math.sqrt(d2) || 1, face = Math.max(0, -(p.nx * dx + p.ny * dy) / d);
+      glint = g * Math.pow(face, 6) * Math.exp(-d2 / (2 * 200 * 200));
+      rgb = [base + (gold[0] - base) * g, base - 4 + (gold[1] - base + 4) * g, base - 10 + (gold[2] - base + 10) * g];
+    } else rgb = ramp(tone);
+
+    if (glint > 0) rgb = [rgb[0] + (255 - rgb[0]) * glint, rgb[1] + (250 - rgb[1]) * glint, rgb[2] + (225 - rgb[2]) * glint];
+    const q = (v) => Math.min(255, Math.round(v / 6) * 6);
+    const key = (q(rgb[0]) << 16) | (q(rgb[1]) << 8) | q(rgb[2]);
+    let path = buckets.get(key);
+    if (!path) buckets.set(key, (path = new Path2D()));
+    // every tessera sits a little askew
+    const h = p.s / 2, co = Math.cos(p.rot) * h, si = Math.sin(p.rot) * h;
+    path.moveTo(p.x - co + si, p.y - si - co);
+    path.lineTo(p.x + co + si, p.y + si - co);
+    path.lineTo(p.x + co - si, p.y + si + co);
+    path.lineTo(p.x - co - si, p.y - si + co);
+    path.closePath();
+  }
+  for (const [key, path] of buckets) {
+    ctx.fillStyle = `rgb(${key >> 16},${(key >> 8) & 255},${key & 255})`;
+    ctx.fill(path);
+  }
+  cost = cost * 0.9 + (performance.now() - t0) * 0.1;
+  requestAnimationFrame(frame);
+}
+
+addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; mouse.t = performance.now(); }, { passive: true });
+addEventListener('pointerleave', () => { mouse.active = false; });
+document.addEventListener('mouseleave', () => { mouse.active = false; });
+addEventListener('resize', resize);
+
+const setMode = m => { mode = m; tiles.forEach(t => (t.gilt = 0)); document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); history.replaceState(null, '', `#${mode}-${fig}`); };
+const setFig = f => { fig = f; document.querySelectorAll('[data-fig]').forEach(b => b.classList.toggle('on', b.dataset.fig === f)); history.replaceState(null, '', `#${mode}-${fig}`); load(); };
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('[data-fig]').forEach(b => b.addEventListener('click', () => setFig(b.dataset.fig)));
+const [hm, hf] = location.hash.slice(1).split('-');
+resize();
+setMode(['light', 'part', 'gild'].includes(hm) ? hm : 'light');
+setFig(FIGURES[hf] ? hf : 'hermes');
+requestAnimationFrame(frame);
+window.__mosaic = () => ({ ms: +cost.toFixed(2), tiles: tiles.length, W, H, ys: tiles.length ? [Math.min(...tiles.map(t => t.hy)) | 0, Math.max(...tiles.map(t => t.hy)) | 0] : null, xs: tiles.length ? [Math.min(...tiles.map(t => t.hx)) | 0, Math.max(...tiles.map(t => t.hx)) | 0] : null });
+})();
+</script>
+</body>
+</html>

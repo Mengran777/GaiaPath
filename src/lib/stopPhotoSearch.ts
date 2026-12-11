@@ -24,13 +24,33 @@ const KINDS: { kind: string; words: string[] }[] = [
   { kind: "street", words: ["street", "alley", "quarter", "district", "old town", "square", "plaza"] },
 ];
 
+// "São Jorge", "Praça do Comércio" → "sao jorge", "praca do comercio" (dropping the
+// accented letters instead would leave "s o jorge" and "pra do com")
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 function nameWords(title: string): string[] {
-  return title
+  return plain(title)
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length > 1 && !STOPWORDS.has(w))
     .slice(0, 3);
+}
+
+const KIND_WORDS = new Set(KINDS.flatMap((k) => k.words));
+
+/**
+ * How well a search result's own words (its slug and descriptions) name the stop:
+ * 2 when they hold the name's first word ("sao" for São Jorge Castle, "pasteis"
+ * for Pastéis de Belém), plus 1 for its kind ("castle"). Later words are left out:
+ * "belem" in Pastéis de Belém would favour photos of Belém Tower. Unsplash's order
+ * alone can put the city's best-known photo first for every stop.
+ */
+function relevance(result: { slug?: string; alt_description?: string; description?: string }, words: string[]): number {
+  const text = ` ${plain([result.slug, result.alt_description, result.description].filter(Boolean).join(" ")).toLowerCase().replace(/[^a-z]+/g, " ")} `;
+  const has = (w: string) => text.includes(` ${w} `);
+  const head = words.find((w) => !KIND_WORDS.has(w));
+  return (head && has(head) ? 2 : 0) + (words.some((w) => KIND_WORDS.has(w) && has(w)) ? 1 : 0);
 }
 
 function kindOf(title: string): string | null {
@@ -44,7 +64,7 @@ function kindOf(title: string): string | null {
 /** The queries to try, narrowest first, without duplicates or empties */
 export function stopPhotoQueries(title: string, destination: string): string[] {
   const words = nameWords(title);
-  const city = destination.split(",")[0].trim().toLowerCase();
+  const city = plain(destination.split(",")[0].trim().toLowerCase());
   const kind = kindOf(title);
   const qs = [
     [...words, city].filter(Boolean).join(" "),
@@ -64,13 +84,16 @@ export async function searchStopPhotos(
   count: number,
   accessKey: string,
   urlField: "regular" | "small" = "small",
+  /** false: return candidates without the download ping (see trackUnsplashDownload) */
+  track = true,
 ): Promise<UnsplashPhoto[]> {
   const found: UnsplashPhoto[] = [];
   const seen = new Set<string>();
+  const words = nameWords(title);
   for (const query of stopPhotoQueries(title, destination)) {
     try {
       const res = await fetch(
-        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.max(count, 1) + 2}&orientation=landscape&content_filter=high`,
+        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.max(count, 1) + 7}&orientation=landscape&content_filter=high`,
         { headers: { Authorization: `Client-ID ${accessKey}` } },
       );
       if (!res.ok) {
@@ -79,10 +102,15 @@ export async function searchStopPhotos(
         break;
       }
       const data = await res.json();
-      for (const result of (data?.results ?? []) as any[]) {
+      // Results that name the stop first, then Unsplash's own order
+      const results = ((data?.results ?? []) as any[])
+        .map((result, i) => ({ result, i, score: relevance(result, words) }))
+        .sort((a, b) => b.score - a.score || a.i - b.i)
+        .map((x) => x.result);
+      for (const result of results) {
         if (found.length >= count) break;
         if (!result?.id || seen.has(result.id)) continue;
-        const photo = selectUnsplashPhoto(result, urlField, accessKey);
+        const photo = selectUnsplashPhoto(result, urlField, accessKey, track);
         if (photo) {
           seen.add(result.id);
           found.push(photo);

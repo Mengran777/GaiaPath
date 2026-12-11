@@ -15,3 +15,15 @@ export function formatShortDate(value: string): string {
 export function formatMonthYear(d: Date): string {
   return monthYear.format(d);
 }
+
+const longDay = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric" });
+
+/** Two dates → "December 10 to 12", or "December 30 to January 2"; one date → "December 10" */
+export function formatDateSpan(start: string, end: string): string {
+  const a = new Date(start), b = new Date(end);
+  if (Number.isNaN(a.getTime())) return "";
+  if (Number.isNaN(b.getTime()) || a.toDateString() === b.toDateString()) return longDay.format(a);
+  return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()
+    ? `${longDay.format(a)} to ${b.getDate()}`
+    : `${longDay.format(a)} to ${longDay.format(b)}`;
+}

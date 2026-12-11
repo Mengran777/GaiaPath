@@ -75,6 +75,32 @@ const Pill: React.FC<{ active: boolean; onClick: () => void; children: React.Rea
 // Results-page sidebar. The destination photo leads (city and dates on it);
 // place and dates fold away behind a link; the rest sits in two titled groups,
 // "Who and how" and "What you're into", with sand-filled square options.
+// A row that opens more options: ink text with a thin plus that turns into a minus
+const ExpandToggle: React.FC<{ open: boolean; onClick: () => void; className?: string; children: React.ReactNode }> = ({
+  open,
+  onClick,
+  className = "",
+  children,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-expanded={open}
+    className={`group/x inline-flex items-center gap-2 text-[13px] text-ink-soft hover:text-ink transition-colors duration-300 ${className}`}
+  >
+    <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" className="flex-shrink-0">
+      <path d="M0 5.5h11" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d="M5.5 0v11"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        className={`origin-center [transform-box:fill-box] transition-transform duration-300 ease-editorial ${open ? "scale-y-0" : "scale-y-100"}`}
+      />
+    </svg>
+    <span className="underline underline-offset-4 decoration-ink/20 group-hover/x:decoration-ink/60 transition-[text-decoration-color] duration-300">{children}</span>
+  </button>
+);
+
 const PreferenceForm: React.FC<PreferenceFormProps> = ({ preferences, onPreferenceChange, coverImageUrl, coverAttribution }) => {
   const [showDatePicker, setShowDatePicker] = useState(false);
   // Less-used settings stay folded so the sidebar reads as a short summary
@@ -121,14 +147,9 @@ const PreferenceForm: React.FC<PreferenceFormProps> = ({ preferences, onPreferen
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setEditingPlace((v) => !v)}
-        aria-expanded={editingPlace}
-        className="link-quiet text-[13px] mt-3"
-      >
+      <ExpandToggle open={editingPlace} onClick={() => setEditingPlace((v) => !v)} className="mt-3">
         {editingPlace ? "Done" : "Change place or dates"}
-      </button>
+      </ExpandToggle>
 
       {editingPlace && (
         <div className="animate-card-enter">
@@ -202,14 +223,9 @@ const PreferenceForm: React.FC<PreferenceFormProps> = ({ preferences, onPreferen
         </div>
       </Section>
 
-      <button
-        type="button"
-        onClick={() => setShowMore((v) => !v)}
-        aria-expanded={showMore}
-        className="link-quiet text-[13px] mt-4"
-      >
+      <ExpandToggle open={showMore} onClick={() => setShowMore((v) => !v)} className="mt-4">
         {showMore ? "Fewer options" : "Getting around, arrival times"}
-      </button>
+      </ExpandToggle>
       {showMore && (
         <div className="animate-card-enter">
           <Section label="Getting around">
