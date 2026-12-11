@@ -232,6 +232,11 @@ const intro = { t0: 0, ms: 2600, x0: 0, y0: 0, x1: 0, y1: 0 };
 // gilding: how many tesserae carry leaf, whether the rest has been filled in, and when it dulls
 let litCount = 0, done = false, fadeMode = 'idle';
 const IDLE_MS = 15000;          // the gold starts to dull after 15 s without the pointer moving
+// how the gold leaves: "patina" (default) eases the whole figure at once into warm faded stone,
+// which stays, while the gold ground goes back into the paper; "speckle" is the old way,
+// tessera by tessera back to the ghost
+const FADE = QS.get('fade') || 'patina';
+let G = 1;                      // how much of the gold is left, for the whole figure at once
 const rnd = (a = 1) => (Math.random() - .5) * a;
 const pick = (arr, t) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(t * (arr.length - 1) + rnd(1.1))))];
 const any = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -615,7 +620,20 @@ const quad = (c, p, size) => {
   c.closePath();
 };
 // the colour a tessera rests at: its smalti, or pale unset stone while C hasn't reached it
+const ghostOf = p => { const lit = p.lit, pat = p.pat; p.lit = false; p.pat = false; const c = rest(p); p.lit = lit; p.pat = pat; return c; };
+const giltOf = p => [p.base[0] * 0.98, p.base[1] * 0.98, p.base[2] * 0.98];
+// once the gold has gone: the ground back in the paper, the figure in warm faded stone
+const settled = p => {
+  if (p.kind === 'gold') return ghostOf(p);
+  const b = p.base, l = 0.3 * b[0] + 0.59 * b[1] + 0.11 * b[2], v = 249 - (255 - l) * 0.16;
+  return [v + 3, v - 1.5, v - 8];
+};
+const mixRGB = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const rest = p => {
+  if (mode === 'gild' && FADE === 'patina') {
+    if (p.lit) return G < 1 ? mixRGB(settled(p), giltOf(p), G * G * (3 - 2 * G)) : giltOf(p);
+    if (p.pat) return settled(p);
+  }
   if (mode === 'gild' && !p.lit) {
     const l0 = 0.3 * p.base[0] + 0.59 * p.base[1] + 0.11 * p.base[2];
     if (restStyle === 'ghost') {
@@ -680,12 +698,23 @@ function frame(now) {
       : !ptr.touched ? dt / 3.5                                  // the opening sweep is a hint, not a gift
       : fadeMode === 'idle' && resting ? dt / 5 : 0;
     if (decay && resting) done = false;
+    if (FADE === 'patina' && ptr.touched) {
+      if (resting && litCount > 0) {
+        // all together over six seconds, then the figure rests in stone
+        G = Math.max(0, G - dt / 6);
+        if (G > 0) { for (const p of tiles) if (p.lit) repaint(p); }
+        else {
+          for (const p of tiles) if (p.lit) { p.lit = false; p.f = 0; p.pat = true; }
+          litCount = 0; G = 1; paintBase();
+        }
+      } else if (!resting && G < 1) { G = 1; for (const p of tiles) if (p.lit) repaint(p); }
+    }
     for (const p of tiles) {
       const d = Math.hypot(p.x - bx, p.y - by);
       if (brushing && d < 170) p.f = Math.min(1, p.f + (1 - d / 170) ** 1.6 * 3 * dt);
       else if (p.auto && now >= p.auto) { p.f = 1; p.auto = 0; }      // the completion ripple reaches it
       else if (p.f === 0) continue;
-      if (decay && !p.auto) p.f = Math.max(0, p.f - decay * (0.6 + p.th));   // tesserae dull one by one, not all at once
+      if (decay && !p.auto && (FADE !== 'patina' || !ptr.touched)) p.f = Math.max(0, p.f - decay * (0.6 + p.th));   // tesserae dull one by one, not all at once
       if (!p.lit && p.f > p.th) { p.lit = true; p.flash = 1; litCount++; }
       else if (p.lit && p.f < p.th * 0.45) { p.lit = false; litCount--; repaint(p); }
     }

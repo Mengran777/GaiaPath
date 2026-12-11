@@ -266,9 +266,19 @@ const ListRow: React.FC<ListRowProps> = ({
 }) => (
   <div
     data-row={rowKey}
-    className={`group/row relative grid grid-cols-[76px_minmax(0,1fr)_auto] gap-4 items-center py-3 border-b border-line bg-white transition-[opacity,transform] duration-[400ms] ease-editorial
+    className={`group/row relative grid grid-cols-[10px_76px_minmax(0,1fr)_auto] gap-x-3.5 items-center py-3 cursor-grab active:cursor-grabbing border-b border-line bg-white transition-[opacity,transform] duration-[400ms] ease-editorial
       ${isRemoving ? "opacity-0 -translate-x-5" : ""} ${isDragging ? "outline outline-1 outline-ink" : ""}`}
   >
+    {/* the grip: says the row can be dragged */}
+    <svg
+      width="10"
+      height="16"
+      viewBox="0 0 10 16"
+      aria-hidden="true"
+      className={`transition-colors duration-300 ${isDragging ? "text-ink" : "text-ink-faint group-hover/row:text-ink-muted"}`}
+    >
+      {[2, 8].map((x) => [3, 8, 13].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.25" fill="currentColor" />))}
+    </svg>
     <button type="button" onClick={onGo} tabIndex={-1} aria-hidden="true" className="block aspect-[4/3] overflow-hidden bg-surface-dim">
       {activity.imageUrl ? (
         <img
@@ -1345,7 +1355,7 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         className={`transition-colors duration-300 ${snapshot.isDraggingOver ? "bg-brand-50" : ""}`}
                       >
                         {d.activities.length === 0 && (
-                          <div className="py-3.5 pl-[92px] text-[13px] text-ink-faint border-b border-line">Drop a stop here</div>
+                          <div className="py-3.5 pl-[114px] text-[13px] text-ink-faint border-b border-line">Drop a stop here</div>
                         )}
                         {d.activities.map((a, i) => {
                           const editKey = `${d.day}:${i}`;
@@ -1397,7 +1407,7 @@ const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => { setAddingDay(d.day); setEditingKey(null); }}
-                      className="mt-3 ml-[92px] font-display text-[16px] text-ink-faint hover:text-ink transition-colors duration-500"
+                      className="mt-3 ml-[114px] font-display text-[16px] text-ink-faint hover:text-ink transition-colors duration-500"
                     >
                       Add a stop
                     </button>
